@@ -64,9 +64,9 @@
 	function typeName(d) {
 		return { land: '地', creature: '生物', instant: '瞬间', sorcery: '法术', enchantment: '结界', artifact: '神器' }[d.type] || d.type;
 	}
-	function handCardHtml(card, clickable, selected) {
+	function handCardHtml(card, clickable, selected, dim) {
 		const d = MD.def(card.defId);
-		const cls = ['card', colorClass(d), clickable ? 'playable' : '', selected ? 'selected' : ''].join(' ');
+		const cls = ['card', colorClass(d), clickable ? 'playable' : '', selected ? 'selected' : '', dim ? 'dim' : ''].join(' ');
 		return '<div class="' + cls + '" data-act="hand" data-uid="' + card.uid + '">' + cardInner(d, null) + '</div>';
 	}
 	function permHtml(perm) {
@@ -162,7 +162,7 @@
 			break;
 		case 'priority':
 			hint = esc(p.name) + ' 的优先权 · ' + MD.STEP_NAMES[MD.step(st)] +
-				' — 点手牌施放/下地，点自己的地产法力' + (st.stack.length ? '；双方让过则结算堆叠顶' : '；双方让过则推进步骤');
+				' — 点手牌施放/下地，点自己的地产法力；变灰的手牌=法力不足或时机不对' + (st.stack.length ? '；双方让过则结算堆叠顶' : '；双方让过则推进步骤');
 			btns = '<button data-act="pass">让过</button>';
 			break;
 		case 'target': {
@@ -207,7 +207,7 @@
 					? (MD.sorcerySpeed(st, showPlayer) && !sp.landPlayed)
 					: MD.canCast(st, showPlayer, card);
 			}
-			hand += handCardHtml(card, clickable, selectedUids.includes(card.uid));
+			hand += handCardHtml(card, clickable, selectedUids.includes(card.uid), wf.type === 'priority' && !clickable);
 		}
 		const steps = MD.STEPS.map(s =>
 			'<span class="' + (s === MD.step(st) ? 'on' : '') + '">' + MD.STEP_NAMES[s] + '</span>').join('');

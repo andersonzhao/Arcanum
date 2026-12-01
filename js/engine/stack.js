@@ -9,7 +9,14 @@
 		const card = p.hand.find(c => c.uid === cardUid);
 		if (!card) return { ok: false, error: '手牌中没有这张牌' };
 		const d = MD.def(card.defId);
-		if (!MD.canCast(st, playerIdx, card)) return { ok: false, error: '现在不能施放这张牌' };
+		if (d.type === 'land') return { ok: false, error: '地不能施放，只能每回合下一张' };
+		const wf = st.waitingFor;
+		if (!wf || wf.type !== 'priority' || wf.player !== playerIdx)
+			return { ok: false, error: '现在不是你的优先权窗口' };
+		if (d.type !== 'instant' && !MD.sorcerySpeed(st, playerIdx))
+			return { ok: false, error: '只能在自己的行动阶段、堆叠为空时施放（瞬间除外）' };
+		if (!MD.canPay(st.players[playerIdx], d.cost))
+			return { ok: false, error: '法力不足：需要 ' + MD.costText(d.cost) + '，先点自己场上未横置的地产生法力' };
 		if (MD.targetSpec(d) !== 'none') {
 			st.pendingCast = { player: playerIdx, cardUid };
 			st.waitingFor = { type: 'target', player: playerIdx, cardUid };

@@ -69,6 +69,7 @@ body {
 .card.tapped { transform: rotate(90deg) scale(.82); opacity: .65; margin: 12px; }
 .card.playable { cursor: pointer; box-shadow: 0 0 8px #d9b96a88; }
 .card.playable:hover { transform: translateY(-6px); }
+.card.dim { opacity: .45; }
 .card.targetable { cursor: pointer; outline: 2px dashed #e5533d; }
 .card.selected { outline: 3px solid #d9b96a; }
 .card.attacking { outline: 3px solid #e5533d; }
