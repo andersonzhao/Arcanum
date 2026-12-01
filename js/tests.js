@@ -1,0 +1,316 @@
+/* 引擎单元测试（白盒）：直接构造状态并断言规则行为。不依赖 UI。 */
+(function () {
+	'use strict';
+	const MD = window.MD;
+	const results = [];
+	function assert(cond, msg) { if (!cond) throw new Error(msg || '断言失败'); }
+	function eq(a, b, msg) { if (a !== b) throw new Error((msg || '') + ' 期望 ' + b + '，实际 ' + a); }
+
+	// ---- 测试工具 ----
+	function setup() {
+		const st = MD.newGame(MD.DECKS.RG.cards, MD.DECKS.WU.cards);
+		MD.mulliganDecision(st, true);
+		MD.mulliganDecision(st, true);
+		return st;
+	}
+	function putPerm(st, idx, defId, opts) {
+		const perm = MD.makePerm(MD.makeCard(defId), idx);
+		perm.sick = false;
+		Object.assign(perm, opts || {});
+		st.players[idx].battlefield.push(perm);
+		return perm;
+	}
+	function putHand(st, idx, defId) {
+		const c = MD.makeCard(defId);
+		st.players[idx].hand.push(c);
+		return c;
+	}
+	function setStep(st, name) {
+		st.stepIndex = MD.STEPS.indexOf(name);
+		st.priority = st.active;
+		st.passed = [false, false];
+		st.waitingFor = { type: 'priority', player: st.active };
+	}
+	function passBoth(st) {
+		MD.passPriority(st, st.waitingFor.player);
+		if (st.waitingFor.type === 'priority') MD.passPriority(st, st.waitingFor.player);
+	}
+	function attackMode(st) {
+		st.stepIndex = MD.STEPS.indexOf('attackers');
+		st.waitingFor = { type: 'attackers', player: st.active };
+	}
+	function toDamage(st) {
+		// 从宣告攻击者一路推进到战斗伤害结算完毕
+		MD.confirmAttackers(st);
+		passBoth(st); // → blockers
+		if (st.waitingFor.type === 'blockers') MD.confirmBlockers(st);
+		passBoth(st); // → damage → combat_end
+	}
+
+	const tests = [
+		['牌库构成：各60张，同名非地≤4', () => {
+			for (const key of ['RG', 'WU']) {
+				const deck = MD.DECKS[key].cards;
+				eq(deck.length, 60, key + ' 牌数');
+				const count = {};
+				for (const id of deck) count[id] = (count[id] || 0) + 1;
+				for (const id in count)
+					if (MD.def(id).type !== 'land') assert(count[id] <= 4, id + ' 超过4张');
+			}
+		}],
+		['开局：先手第一回合跳过抽牌，双方7张', () => {
+			const st = setup();
+			eq(st.turnNumber, 1); eq(st.active, st.first);
+			eq(st.players[0].hand.length, 7); eq(st.players[1].hand.length, 7);
+			eq(MD.step(st), 'upkeep');
+		}],
+		['下地：每回合一张，行动阶段限定', () => {
+			const st = setup(); setStep(st, 'main1');
+			const m1 = putHand(st, st.active, 'mountain'), m2 = putHand(st, st.active, 'mountain');
+			assert(MD.playLand(st, st.active, m1.uid).ok);
+			assert(!MD.playLand(st, st.active, m2.uid).ok, '第二张地应被拒绝');
+			eq(st.players[st.active].battlefield.length, 1);
+		}],
+		['法力：横置地产法力，再横置被拒，费用支付', () => {
+			const st = setup(); setStep(st, 'main1');
+			const land = putPerm(st, st.active, 'mountain');
+			assert(MD.tapForMana(st, st.active, land.uid).ok);
+			eq(st.players[st.active].mana.R, 1);
+			assert(!MD.tapForMana(st, st.active, land.uid).ok, '已横置');
+			const bolt = putHand(st, st.active, 'r_bolt');
+			assert(MD.startCast(st, st.active, bolt.uid).ok);
+			assert(MD.chooseTarget(st, { kind: 'player', player: 1 - st.active }).ok);
+			eq(st.players[st.active].mana.R, 0, '法力应被支付');
+			eq(st.stack.length, 1);
+		}],
+		['堆叠：伤害咒语结算打脸', () => {
+			const st = setup(); setStep(st, 'main1');
+			st.players[st.active].mana.R = 1;
+			const bolt = putHand(st, st.active, 'r_bolt');
+			MD.startCast(st, st.active, bolt.uid);
+			MD.chooseTarget(st, { kind: 'player', player: 1 - st.active });
+			passBoth(st);
+			eq(st.players[1 - st.active].life, 17);
+			eq(st.players[st.active].graveyard.length, 1, '瞬间结算后进坟场');
+		}],
+		['堆叠LIFO：响应+3/+3救下生物', () => {
+			const st = setup(); setStep(st, 'main1');
+			const bear = putPerm(st, 1 - st.active, 'g_bear');
+			st.players[st.active].mana.R = 1;
+			const bolt = putHand(st, st.active, 'r_bolt');
+			MD.startCast(st, st.active, bolt.uid);
+			MD.chooseTarget(st, { kind: 'perm', uid: bear.uid });
+			MD.passPriority(st, st.active); // 让过 → 对手优先权
+			const def = 1 - st.active;
+			st.players[def].mana.G = 1;
+			const growth = putHand(st, def, 'g_growth');
+			assert(MD.canCast(st, def, growth), '瞬间可在对手回合响应');
+			MD.startCast(st, def, growth.uid);
+			MD.chooseTarget(st, { kind: 'perm', uid: bear.uid });
+			passBoth(st); // 成长先结算
+			eq(bear.pumps.length, 1); eq(MD.effToughness(st, bear), 5);
+			passBoth(st); // 熔岩箭后结算
+			assert(MD.findPerm(st, bear.uid), '2/2 吃3点伤害前被+3/+3救下');
+			eq(bear.damage, 3);
+		}],
+		['反击咒语：目标移出堆叠进坟场', () => {
+			const st = setup(); setStep(st, 'main1');
+			st.players[st.active].mana.R = 1;
+			const bolt = putHand(st, st.active, 'r_bolt');
+			MD.startCast(st, st.active, bolt.uid);
+			MD.chooseTarget(st, { kind: 'player', player: 1 - st.active });
+			MD.passPriority(st, st.active);
+			const def = 1 - st.active;
+			st.players[def].mana = { W: 0, U: 2, B: 0, R: 0, G: 0, C: 0 };
+			const counter = putHand(st, def, 'u_counter');
+			MD.startCast(st, def, counter.uid);
+			MD.chooseTarget(st, { kind: 'spell', uid: st.stack[0].uid });
+			passBoth(st);
+			eq(st.players[1 - st.active].life, 20, '伤害被反击');
+			assert(st.players[st.active].graveyard.some(c => c.defId === 'r_bolt'), '被反击咒语进坟场');
+		}],
+		['法术时机：对手优先权时不能施放生物', () => {
+			const st = setup(); setStep(st, 'main1');
+			MD.passPriority(st, st.active);
+			const def = 1 - st.active;
+			st.players[def].mana.U = 2;
+			const sprite = putHand(st, def, 'u_sprite');
+			assert(!MD.canCast(st, def, sprite), '生物只能法术时机');
+			const insight = putHand(st, def, 'u_insight');
+			assert(MD.canCast(st, def, insight), '瞬间可以');
+		}],
+		['战斗：未阻挡伤害打脸', () => {
+			const st = setup();
+			putPerm(st, st.active, 'g_beast');
+			attackMode(st);
+			const beast = st.players[st.active].battlefield[0];
+			MD.toggleAttacker(st, beast.uid);
+			toDamage(st);
+			eq(st.players[1 - st.active].life, 16);
+			assert(beast.tapped, '攻击后横置');
+		}],
+		['飞行：无延势/飞行不能挡', () => {
+			const st = setup();
+			const sprite = putPerm(st, st.active, 'u_sprite');
+			const bear = putPerm(st, 1 - st.active, 'g_bear');
+			const spider = putPerm(st, 1 - st.active, 'g_spider');
+			assert(!MD.canBlock(st, bear, sprite), '灰熊不能挡飞行');
+			assert(MD.canBlock(st, spider, sprite), '延势可挡飞行');
+		}],
+		['践踏：溢出伤害打脸', () => {
+			const st = setup();
+			const giant = putPerm(st, st.active, 'r_giant');
+			const bear = putPerm(st, 1 - st.active, 'g_bear');
+			attackMode(st);
+			MD.toggleAttacker(st, giant.uid);
+			MD.confirmAttackers(st);
+			passBoth(st);
+			MD.assignBlock(st, bear.uid, giant.uid);
+			MD.confirmBlockers(st);
+			passBoth(st);
+			eq(st.players[1 - st.active].life, 16, '6攻 - 2分配 = 4溢出');
+			assert(!MD.findPerm(st, bear.uid), '灰熊死亡');
+			assert(MD.findPerm(st, giant.uid), '巨人存活');
+		}],
+		['死触：1点伤害杀8/8，同归于尽', () => {
+			const st = setup();
+			const rat = putPerm(st, st.active, 'b_rat');
+			const colossus = putPerm(st, 1 - st.active, 'g_colossus');
+			attackMode(st);
+			MD.toggleAttacker(st, rat.uid);
+			MD.confirmAttackers(st);
+			passBoth(st);
+			MD.assignBlock(st, colossus.uid, rat.uid);
+			MD.confirmBlockers(st);
+			passBoth(st);
+			assert(!MD.findPerm(st, rat.uid), '疫鼠被8点反击伤害杀死');
+			assert(!MD.findPerm(st, colossus.uid), '巨像死于死触标记');
+			eq(st.players[1 - st.active].life, 20, '被挡无溢出');
+		}],
+		['系命：造成伤害同时回血', () => {
+			const st = setup();
+			const healer = putPerm(st, st.active, 'w_healer');
+			attackMode(st);
+			MD.toggleAttacker(st, healer.uid);
+			toDamage(st);
+			eq(st.players[1 - st.active].life, 19);
+			eq(st.players[st.active].life, 21);
+		}],
+		['召唤失调与敏捷', () => {
+			const st = setup();
+			const bear = putPerm(st, st.active, 'g_bear', { sick: true });
+			const goblin = putPerm(st, st.active, 'r_goblin', { sick: true });
+			assert(!MD.canAttack(st, bear), '失调不能攻击');
+			assert(MD.canAttack(st, goblin), '敏捷无视失调');
+		}],
+		['警戒攻击不横置，守军不能攻击', () => {
+			const st = setup();
+			const soldier = putPerm(st, st.active, 'w_soldier');
+			const guard = putPerm(st, st.active, 'w_guard');
+			assert(!MD.canAttack(st, guard), '守军不能攻击');
+			attackMode(st);
+			MD.toggleAttacker(st, soldier.uid);
+			MD.confirmAttackers(st);
+			assert(!soldier.tapped, '警戒不横置');
+		}],
+		['合挡：多个阻挡者按序分配伤害', () => {
+			const st = setup();
+			const beast = putPerm(st, st.active, 'g_beast'); // 4/4 践踏
+			const bear = putPerm(st, 1 - st.active, 'g_bear');   // 2/2
+			const soldier = putPerm(st, 1 - st.active, 'w_soldier'); // 2/2
+			attackMode(st);
+			MD.toggleAttacker(st, beast.uid);
+			MD.confirmAttackers(st);
+			passBoth(st);
+			MD.assignBlock(st, bear.uid, beast.uid);
+			MD.assignBlock(st, soldier.uid, beast.uid);
+			MD.confirmBlockers(st);
+			passBoth(st);
+			assert(!MD.findPerm(st, bear.uid) && !MD.findPerm(st, soldier.uid), '两个阻挡者各吃2点死亡');
+			eq(st.players[1 - st.active].life, 20, '4攻全部分配，无溢出');
+			assert(!MD.findPerm(st, beast.uid), '野兽吃2+2=4点伤害，达到防御力4，死亡');
+		}],
+		['SBA：生命归零判负', () => {
+			const st = setup(); setStep(st, 'main1');
+			st.players[1 - st.active].life = 1;
+			st.players[st.active].mana.R = 1;
+			const bolt = putHand(st, st.active, 'r_bolt');
+			MD.startCast(st, st.active, bolt.uid);
+			MD.chooseTarget(st, { kind: 'player', player: 1 - st.active });
+			passBoth(st);
+			assert(st.over && st.over.winner === st.active);
+		}],
+		['牌库耗尽：抽牌判负', () => {
+			const st = setup();
+			const def = 1 - st.active;
+			st.players[def].library = [];
+			MD.drawCards(st, st.players[def], 1);
+			assert(st.over && st.over.winner === st.active);
+		}],
+		['清理：伤害清除、膨胀到期、弃牌到7', () => {
+			const st = setup();
+			const bear = putPerm(st, st.active, 'g_bear');
+			bear.damage = 1; bear.pumps = [{ p: 3, t: 3, kw: [] }];
+			st.players[st.active].hand = [];
+			for (let i = 0; i < 9; i++) putHand(st, st.active, 'mountain');
+			st.stepIndex = MD.STEPS.indexOf('cleanup');
+			MD.beginStep(st);
+			eq(bear.damage, 0); eq(bear.pumps.length, 0);
+			eq(st.waitingFor.type, 'discard'); eq(st.waitingFor.count, 2);
+			MD.chooseDiscard(st, st.players[st.active].hand[0].uid);
+			MD.chooseDiscard(st, st.players[st.active].hand[0].uid);
+			eq(st.players[st.active].hand.length, 7);
+			eq(st.turnNumber, 2, '清理后进入对手回合');
+		}],
+		['伦敦调度：重抽7张后放1张底', () => {
+			const st = MD.newGame(MD.DECKS.RG.cards, MD.DECKS.WU.cards);
+			MD.mulliganDecision(st, false);
+			eq(st.players[0].hand.length, 7); eq(st.players[0].mulligans, 1);
+			MD.mulliganDecision(st, true);
+			MD.mulliganDecision(st, true);
+			eq(st.waitingFor.type, 'bottom'); eq(st.waitingFor.count, 1);
+			MD.toggleBottom(st, st.players[0].hand[0].uid);
+			MD.confirmBottom(st);
+			eq(st.players[0].hand.length, 6);
+			eq(st.players[0].library.length, 54);
+			eq(st.turnNumber, 1);
+		}],
+		['法力池每步骤清空', () => {
+			const st = setup(); setStep(st, 'main1');
+			st.players[st.active].mana.R = 5;
+			passBoth(st); // main1 → combat_begin
+			eq(MD.totalMana(st.players[st.active]), 0);
+		}],
+		['结界光环：你的生物+1/+1', () => {
+			const st = setup();
+			putPerm(st, st.active, 'w_anthem');
+			const bear = putPerm(st, st.active, 'g_bear');
+			const foe = putPerm(st, 1 - st.active, 'g_bear');
+			eq(MD.effPower(st, bear), 3); eq(MD.effToughness(st, bear), 3);
+			eq(MD.effPower(st, foe), 2, '不影响对手生物');
+		}],
+		['进场触发：博学者抽1张', () => {
+			const st = setup(); setStep(st, 'main1');
+			st.players[st.active].mana = { W: 0, U: 3, B: 0, R: 0, G: 0, C: 0 };
+			const scholar = putHand(st, st.active, 'u_scholar');
+			const before = st.players[st.active].hand.length;
+			MD.startCast(st, st.active, scholar.uid);
+			passBoth(st);
+			assert(st.players[st.active].battlefield.some(p => p.defId === 'u_scholar'));
+			eq(st.players[st.active].hand.length, before, '施放-1 进场抽+1');
+		}]
+	];
+
+	// ---- 运行 ----
+	let pass = 0, fail = 0;
+	for (const [name, fn] of tests) {
+		try { fn(); results.push({ name, ok: true }); pass++; }
+		catch (e) { results.push({ name, ok: false, err: e.message }); fail++; }
+	}
+	const out = document.getElementById('results');
+	out.innerHTML = '<h2>' + pass + ' 通过 / ' + fail + ' 失败（共 ' + tests.length + '）</h2>' +
+		results.map(r => '<div class="' + (r.ok ? 'pass' : 'fail') + '">' +
+			(r.ok ? '✓ ' : '✗ ') + r.name + (r.err ? ' — ' + r.err : '') + '</div>').join('');
+	document.title = (fail === 0 ? 'ALL PASS' : 'FAIL ' + fail) + ' - Mana Duel Tests';
+	console.log('Tests:', pass, 'pass,', fail, 'fail');
+})();
