@@ -343,6 +343,131 @@
 			eq(st.attackers.length, 1);
 			assert(MD.toggleAttacker(st, bear.uid).ok);
 			eq(st.attackers.length, 0, '再点应取消');
+		}],
+		['全部攻击：一键全选合法攻击者，再点清空', () => {
+			const st = setup(); attackMode(st);
+			const bear = putPerm(st, st.active, 'g_bear');
+			const goblin = putPerm(st, st.active, 'r_goblin');
+			putPerm(st, st.active, 'g_beast', { sick: true });
+			putPerm(st, st.active, 'g_elf', { tapped: true });
+			putPerm(st, st.active, 'w_guard');
+			eq(MD.legalAttackers(st).length, 2, '失调/横置/守军都不合法');
+			const r = MD.attackAll(st);
+			assert(r.ok); eq(r.selected, 2);
+			assert(st.attackers.includes(bear.uid) && st.attackers.includes(goblin.uid));
+			eq(MD.attackAll(st).selected, 0, '已全选时再点应清空');
+		}],
+		['全部攻击：无合法攻击者 / 非宣告步骤时拒绝', () => {
+			const st = setup(); attackMode(st);
+			putPerm(st, st.active, 'g_bear', { sick: true });
+			putPerm(st, st.active, 'w_guard');
+			const r = MD.attackAll(st);
+			assert(!r.ok && r.error, '应给出「没有可攻击的生物」提示');
+			eq(st.attackers.length, 0);
+			setStep(st, 'main1');
+			assert(!MD.attackAll(st).ok, '非宣告攻击者步骤应拒绝');
+		}],
+		['放弃阻挡判定：飞行 / 延势 / 横置', () => {
+			const st = setup(); attackMode(st);
+			const sprite = putPerm(st, st.active, 'u_sprite');
+			putPerm(st, 1 - st.active, 'g_bear');
+			MD.toggleAttacker(st, sprite.uid);
+			assert(!MD.anyLegalBlock(st), '灰熊挡不了飞行 → 可放弃阻挡');
+			const spider = putPerm(st, 1 - st.active, 'g_spider');
+			assert(MD.anyLegalBlock(st), '延势可挡飞行');
+			spider.tapped = true;
+			assert(!MD.anyLegalBlock(st), '横置的延势也不能挡');
+		}],
+		['伤害计划是纯函数，apply 与直接结算完全等价', () => {
+			function scenario() {
+				const st = setup();
+				st.active = 0; // 固定攻方，便于两份状态逐位对比
+				const beast = putPerm(st, st.active, 'g_beast');      // 4/4 践踏
+				const bear = putPerm(st, 1 - st.active, 'g_bear');    // 2/2
+				const healer = putPerm(st, 1 - st.active, 'w_healer');// 1/3 系命
+				st.attackers = [beast.uid];
+				st.blocks[beast.uid] = [bear.uid, healer.uid];
+				st.stepIndex = MD.STEPS.indexOf('damage');
+				st.waitingFor = { type: 'priority', player: st.active };
+				return { st, beast, bear, healer };
+			}
+			function snapshot(st) {
+				return JSON.stringify([st.players.map(p => p.life),
+					st.players.map(p => p.battlefield.map(e => [e.damage, !!e.dtMark, e.tapped]))]);
+			}
+			const A = scenario();
+			const before = snapshot(A.st);
+			const plan = MD.planCombatDamage(A.st);
+			eq(snapshot(A.st), before, 'plan 不得修改任何状态');
+			eq(plan.hits.length, 4, '2 次分配 + 2 次反击');
+			MD.applyCombatPlan(A.st, plan);
+			const B = scenario();
+			MD.combatDamage(B.st);
+			eq(snapshot(A.st), snapshot(B.st), '两条路径结果必须一致');
+			eq(A.st.log.length, B.st.log.length, '日志条数一致');
+			eq(A.st.players[1 - A.st.active].life, 21, '医师系命回复 1 点');
+			eq(A.beast.damage, 3, '野兽吃 2+1 反击');
+			eq(A.healer.damage, 2, '践踏只分配致命所需的 2 点');
+		}],
+		['演出模式：伤害步骤暂停，resolveCombatFx 落地并推进', () => {
+			const st = setup(); st.fxMode = true;
+			const beast = putPerm(st, st.active, 'g_beast');
+			attackMode(st);
+			MD.toggleAttacker(st, beast.uid);
+			MD.confirmAttackers(st); passBoth(st);
+			MD.confirmBlockers(st); passBoth(st);
+			eq(st.waitingFor.type, 'combatFx', '应停在演出窗口');
+			eq(MD.step(st), 'damage');
+			assert(st.combatFx && st.combatFx.hits.length === 1);
+			eq(st.players[1 - st.active].life, 20, '演出期间伤害尚未落地');
+			assert(!MD.resolveCombatFx(setup()).ok, '没有待结算伤害时应拒绝');
+			assert(MD.resolveCombatFx(st).ok);
+			eq(st.players[1 - st.active].life, 16);
+			eq(st.combatFx, null);
+			eq(MD.step(st), 'combat_end', '结算后推进到战斗结束');
+			assert(beast.tapped, '攻击者横置');
+		}],
+		['演出模式：死触标记与同归于尽', () => {
+			const st = setup(); st.fxMode = true;
+			const rat = putPerm(st, st.active, 'b_rat');
+			const colossus = putPerm(st, 1 - st.active, 'g_colossus');
+			attackMode(st);
+			MD.toggleAttacker(st, rat.uid);
+			MD.confirmAttackers(st); passBoth(st);
+			MD.assignBlock(st, colossus.uid, rat.uid);
+			MD.confirmBlockers(st); passBoth(st);
+			eq(st.waitingFor.type, 'combatFx');
+			assert(st.combatFx.hits.some(h => h.dt), '计划应携带死触标记');
+			MD.resolveCombatFx(st);
+			assert(!MD.findPerm(st, rat.uid), '疫鼠被 8 点反击杀死');
+			assert(!MD.findPerm(st, colossus.uid), '巨像死于死触');
+		}],
+		['演出模式：致死伤害在结算后才判负', () => {
+			const st = setup(); st.fxMode = true;
+			const colossus = putPerm(st, st.active, 'g_colossus');
+			st.players[1 - st.active].life = 5;
+			attackMode(st);
+			MD.toggleAttacker(st, colossus.uid);
+			MD.confirmAttackers(st); passBoth(st);
+			MD.confirmBlockers(st); passBoth(st);
+			eq(st.waitingFor.type, 'combatFx');
+			eq(st.players[1 - st.active].life, 5, '演出中还没扣血');
+			assert(!st.over, '演出中不应提前判负');
+			MD.resolveCombatFx(st);
+			assert(st.over && st.over.winner === st.active);
+			eq(st.waitingFor.type, 'gameOver');
+		}],
+		['演出模式：攻击者已离场则不播演出', () => {
+			const st = setup(); st.fxMode = true;
+			const bear = putPerm(st, st.active, 'g_bear');
+			attackMode(st);
+			MD.toggleAttacker(st, bear.uid);
+			MD.confirmAttackers(st); passBoth(st);
+			st.players[st.active].battlefield = [];
+			st.players[st.active].graveyard.push(bear);
+			MD.confirmBlockers(st); passBoth(st);
+			assert(st.waitingFor.type !== 'combatFx', '没有伤害事件就不该暂停');
+			eq(MD.step(st), 'combat_end');
 		}]
 	];
 

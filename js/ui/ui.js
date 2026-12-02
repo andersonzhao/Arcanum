@@ -10,6 +10,18 @@
 	const app = document.getElementById('app');
 	const toastEl = document.getElementById('toast');
 	let toastTimer = null;
+	// 战斗演出层：浮空伤害数字、冲击波、火花（脱离 #app，重渲染不会打断动画）
+	const fxLayer = document.createElement('div');
+	fxLayer.id = 'fxlayer';
+	document.body.appendChild(fxLayer);
+	let fxTimers = [];
+	let fxRunning = false;
+	// 悬浮「跳过动画」：演出期间固定在视口底部，任何屏宽都点得到
+	const fxSkip = document.createElement('button');
+	fxSkip.className = 'fxskip';
+	fxSkip.dataset.act = 'skip-fx';
+	fxSkip.textContent = '跳过动画 ⏩';
+	fxSkip.addEventListener('click', () => finishFx());
 
 	function toast(msg) {
 		toastEl.textContent = msg;
@@ -89,13 +101,23 @@
 	function cardInner(d, perm) {
 		let pt = '';
 		if (d.type === 'creature') {
-			let p = d.power, t = d.toughness, cls = '';
+			let p = d.power, t = d.toughness, cls = '', mark = '';
 			if (perm) {
-				p = MD.effPower(st, perm); t = MD.effToughness(st, perm);
-				cls = (p !== d.power || t !== d.toughness) ? (t <= d.toughness && p >= d.power ? 'pt-buffed' : 'pt-hurt') : '';
-				if (perm.damage > 0) cls = 'pt-hurt';
+				p = MD.effPower(st, perm);
+				const tough = MD.effToughness(st, perm);
+				// 伤害直接扣在右下角 x/y 的 y 上（万智牌式标记），清理步骤回满
+				t = Math.max(0, tough - perm.damage);
+				cls = perm.damage > 0 ? 'pt-hurt'
+					: (p > d.power || tough > d.toughness ? 'pt-buffed'
+						: (p < d.power || tough < d.toughness ? 'pt-hurt' : ''));
+				if (perm.dtMark && perm.damage > 0) { cls += ' pt-dead'; mark = '<span class="dtskull">☠</span>'; }
+			else if (st.waitingFor.type === 'combatFx' && st.combatFx &&
+				st.combatFx.hits.some(h => h.target === perm.uid && h.dt && h.amount > 0)) {
+				// 演出中预告：这次对撞里被死触碰到的生物必死
+				cls += ' pt-dead'; mark = '<span class="dtskull">☠</span>';
 			}
-			pt = '<div class="cpt ' + cls + '">' + p + '/' + t + '</div>';
+			}
+			pt = '<div class="cpt ' + cls + '"><span class="cp">' + p + '</span><span class="pslash">/</span><span class="ct">' + t + '</span>' + mark + '</div>';
 		}
 		const kw = perm ? kwText(perm) : (d.keywords || []).map(k => MD.KEYWORDS[k]).join('·');
 		return '<div class="crown"><span class="cname">' + esc(d.name) + '</span>' +
@@ -134,9 +156,9 @@
 			if (MD.legalTargets(st, pc.player, pd).perms.includes(perm.uid)) { cls.push('targetable'); clickable = true; }
 		}
 		if (selBlocker === perm.uid) cls.push('selected');
+		if (perm.damage > 0 && d.type === 'creature') cls.push('hurt');
 		if (clickable) cls.push('playable');
 		let badges = '';
-		if (perm.damage > 0) badges += '<div class="dmg">-' + perm.damage + '</div>';
 		const blockers = st.blocks[perm.uid];
 		if (blockers && blockers.length) {
 			const names = blockers.map(u => { const f = MD.findPerm(st, u); return f ? MD.permDef(f.perm).name : '?'; });
@@ -224,16 +246,30 @@
 			btns = '<button class="ghost" data-act="cancel-cast">取消施放</button>';
 			break;
 		}
-		case 'attackers':
-			hint = '已选 ' + st.attackers.length + ' 个攻击者';
-			btns = '<button data-act="confirm-attack">确认攻击</button>';
-			break;
-		case 'blockers': {
-			const n = Object.values(st.blocks).reduce((s, a) => s + a.length, 0);
-			hint = '已分配 ' + n + ' 个阻挡';
-			btns = '<button data-act="confirm-block">确认阻挡</button>';
+		case 'attackers': {
+			const legal = MD.legalAttackers(st);
+			const all = legal.length > 0 && legal.every(p => st.attackers.includes(p.uid));
+			if (!legal.length) {
+				hint = '没有可攻击的生物（横置/召唤失调/守军）';
+				btns = '<button data-act="confirm-attack">放弃攻击</button>';
+			} else {
+				hint = '已选 ' + st.attackers.length + ' / ' + legal.length + ' 个攻击者';
+				btns = '<button class="ghost" data-act="attack-all">' + (all ? '取消全选' : '全部攻击') + '</button>' +
+					'<button data-act="confirm-attack">' + (st.attackers.length ? '确认攻击' : '放弃攻击') + '</button>';
+			}
 			break;
 		}
+		case 'blockers': {
+			const n = Object.values(st.blocks).reduce((s, a) => s + a.length, 0);
+			const any = MD.anyLegalBlock(st);
+			hint = any ? '已分配 ' + n + ' 个阻挡' : '没有能阻挡的生物（横置/飞行不可挡）';
+			btns = '<button data-act="confirm-block">' + (n ? '确认阻挡' : '放弃阻挡') + '</button>';
+			break;
+		}
+		case 'combatFx':
+			// 跳过按钮做成悬浮控件（见 fxSkip），窄屏上也始终够得到
+			hint = '战斗伤害结算中…';
+			break;
 		case 'discard':
 			hint = '弃牌 ' + wf.selected.length + '/' + wf.count;
 			btns = '<button data-act="confirm-discard" ' + (wf.selected.length !== wf.count ? 'disabled' : '') + '>确认弃牌</button>';
@@ -285,10 +321,16 @@
 			text = '点击红色虚线框的目标（永久物/玩家/堆叠咒语）；点「取消施放」可退回手牌。';
 			break;
 		case 'attackers':
-			text = '点击生物宣告攻击，再点一次取消；确认后横置（警戒除外）。横置/召唤失调/守军不能攻击。';
+			text = '点击生物宣告攻击，再点一次取消；「全部攻击」一键选上所有可攻击生物（再点取消全选）。' +
+				'确认后横置（警戒除外）。横置/召唤失调/守军不能攻击；无可攻击生物时按钮为「放弃攻击」。';
 			break;
 		case 'blockers':
-			text = '先点自己的生物选为阻挡者，再点攻击者分配；再点一次该阻挡者取消。飞行需延势/飞行才能挡。';
+			text = '先点自己的生物选为阻挡者，再点攻击者分配；再点一次该阻挡者取消。飞行需延势/飞行才能挡。' +
+				'不分配任何阻挡即「放弃阻挡」，攻击者将直接打脸。';
+			break;
+		case 'combatFx':
+			text = '生物对撞：伤害同时标记，随后一次性检查死亡。右下角 x/y 的 y 是剩余耐久（受伤变红，☠ 为死触标记），' +
+				'伤害在清理步骤清空。可点「跳过动画」直接结算。';
 			break;
 		case 'discard':
 			text = '手牌超过 7 张：点击手牌选择弃牌，再点一次取消；选满后点「确认弃牌」。';
@@ -308,6 +350,174 @@
 			'<div class="battlefield">' + (others.map(permHtml).join('') || '<span class="zone-empty">无永久物</span>') + '</div></div>';
 	}
 
+	// ---- 战斗伤害演出：冲锋 → 对撞 → 致命预告 → 落地 ----
+	const reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+	const fxClamp = v => Math.max(-180, Math.min(180, v));
+	function fxLater(fn, ms) { fxTimers.push(setTimeout(fn, ms)); }
+	function clearFx() {
+		for (const t of fxTimers) clearTimeout(t);
+		fxTimers = [];
+		fxRunning = false;
+		fxLayer.innerHTML = '';
+		app.classList.remove('fx-shake');
+		if (fxSkip.parentNode) fxSkip.parentNode.removeChild(fxSkip);
+	}
+	function cardEl(uid) { return app.querySelector('.card[data-uid="' + uid + '"]'); }
+	function centerOf(el) {
+		const r = el.getBoundingClientRect();
+		return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+	}
+	function fxNum(x, y, text, cls) {
+		const n = document.createElement('div');
+		n.className = 'fxnum' + (cls ? ' ' + cls : '');
+		n.textContent = text;
+		// 夹在视口内：面板/卡牌滚出屏幕时，伤害反馈依然看得见
+		const pad = 28;
+		n.style.left = Math.max(pad, Math.min(window.innerWidth - pad, x)) + 'px';
+		n.style.top = Math.max(pad, Math.min(window.innerHeight - pad, y)) + 'px';
+		fxLayer.appendChild(n);
+	}
+	function fxWave(x, y) {
+		const w = document.createElement('div');
+		w.className = 'fxwave';
+		const pad = 20;
+		x = Math.max(pad, Math.min(window.innerWidth - pad, x));
+		y = Math.max(pad, Math.min(window.innerHeight - pad, y));
+		w.style.left = x + 'px'; w.style.top = y + 'px';
+		fxLayer.appendChild(w);
+		for (let i = 0; i < 7; i++) {
+			const s = document.createElement('div');
+			s.className = 'fxspark';
+			const a = (i / 7) * Math.PI * 2 + Math.random() * 0.6;
+			const dist = 34 + Math.random() * 40;
+			s.style.left = x + 'px'; s.style.top = y + 'px';
+			s.style.setProperty('--sx', (Math.cos(a) * dist).toFixed(1) + 'px');
+			s.style.setProperty('--sy', (Math.sin(a) * dist).toFixed(1) + 'px');
+			fxLayer.appendChild(s);
+		}
+	}
+	function playCombatFx() {
+		const plan = st.combatFx;
+		if (!plan) return;
+		fxRunning = true;
+		// 战场中心先入视野，保证对撞看得见（瞬时定位，避免与动画抢滚动）
+		const divider = app.querySelector('.vs-divider');
+		if (divider && divider.scrollIntoView) divider.scrollIntoView({ block: 'center', behavior: 'auto' });
+		const parts = new Set();
+		const incoming = {};
+		for (const h of plan.hits) if (h.target) incoming[h.target] = (incoming[h.target] || 0) + h.amount;
+		for (const aUid of st.attackers) {
+			const ae = cardEl(aUid);
+			const fa = MD.findPerm(st, aUid);
+			if (!ae || !fa) continue;
+			parts.add(aUid);
+			const ac = centerOf(ae);
+			const ar = ae.getBoundingClientRect();
+			const bl = (st.blocks[aUid] || []).map(cardEl).filter(Boolean);
+			let dy;
+			if (bl.length) {
+				// 双方各冲一半，直到牌边几乎贴上：对撞而不是原地抖一下
+				let by = 0, bh = 0;
+				const cs = bl.map(b => { const r = b.getBoundingClientRect(); return { y: r.top + r.height / 2, h: r.height }; });
+				for (const c of cs) { by += c.y / cs.length; bh += c.h / cs.length; }
+				const dist = Math.abs(by - ac.y);
+				const close = Math.max(0, dist - (ar.height / 2 + bh / 2) - 12);
+				const move = Math.min(close / 2, 170);
+				const dir = by > ac.y ? 1 : -1;
+				bl.forEach(b => {
+					parts.add(Number(b.dataset.uid));
+					b.style.setProperty('--lunge', (-dir * move).toFixed(1) + 'px');
+					b.classList.add('fx-lunge', 'fx-part');
+				});
+				dy = dir * move;
+			} else {
+				const panel = app.querySelector('.ppanel[data-idx="' + (1 - fa.perm.controller) + '"]');
+				dy = panel ? (centerOf(panel).y - ac.y) * 0.3 : (fa.perm.controller === 0 ? -70 : 70);
+			}
+			ae.style.setProperty('--lunge', fxClamp(dy) + 'px');
+			ae.classList.add('fx-lunge', 'fx-part');
+		}
+		for (const c of app.querySelectorAll('.battlefield .card'))
+			if (!parts.has(Number(c.dataset.uid))) c.classList.add('fx-dim');
+		MD.sound.charge();
+		// 对撞瞬间
+		fxLater(() => {
+			if (!st || st.waitingFor.type !== 'combatFx') return;
+			MD.sound.clash();
+			let faceTotal = 0, anyLethal = false;
+			const faceHits = plan.hits.filter(h => h.kind === 'face' || h.kind === 'trample');
+			let faceN = 0;
+			for (const h of plan.hits) {
+				const se = cardEl(h.src);
+				if (se) se.classList.add('fx-impact');
+				if (h.kind === 'face' || h.kind === 'trample') {
+					faceTotal += h.amount;
+					const panel = app.querySelector('.ppanel[data-idx="' + h.player + '"]');
+					if (panel) {
+						panel.classList.add('fx-hit');
+						const c = centerOf(panel.querySelector('.life') || panel);
+						// 多次打脸时横向错开，避免数字叠在一起
+						const stagger = (faceN - (faceHits.length - 1) / 2) * 38;
+						faceN++;
+						fxNum(c.x + stagger, c.y - 12, '-' + h.amount, 'face');
+					}
+				} else {
+					if (h.amount <= 0) continue; // 合挡时 0 点分配不飘数字
+					const te = cardEl(h.target);
+					if (!te) continue;
+					te.classList.add('fx-impact');
+					const c = centerOf(te);
+					fxNum(c.x + (h.kind === 'riposte' ? 18 : -18), c.y - 8, '-' + h.amount, h.dt ? 'dt' : '');
+					if (se && h.kind === 'clash') {
+						const a = centerOf(se), b = centerOf(te);
+						fxWave((a.x + b.x) / 2, (a.y + b.y) / 2);
+					}
+				}
+			}
+			for (const uid in incoming) {
+				const f = MD.findPerm(st, Number(uid));
+				if (!f) continue;
+				const dt = plan.hits.some(h => h.target === Number(uid) && h.dt);
+				if (dt || incoming[uid] >= MD.effToughness(st, f.perm) - f.perm.damage) {
+					anyLethal = true;
+					const e = cardEl(Number(uid));
+					if (e) e.classList.add('fx-lethal');
+				}
+			}
+			if (faceTotal > 0) MD.sound.damage();
+			if (anyLethal) fxLater(() => MD.sound.lethal(), 160);
+			if (faceTotal >= 4 || anyLethal) {
+				app.classList.add('fx-shake');
+				fxLater(() => app.classList.remove('fx-shake'), 340);
+			}
+		}, 400);
+		// 收势：卡片归位（致命者保持淡出），随后落地伤害
+		fxLater(() => {
+			for (const e of app.querySelectorAll('.fx-lunge')) {
+				e.classList.remove('fx-lunge');
+				e.style.removeProperty('--lunge');
+			}
+			for (const e of app.querySelectorAll('.fx-impact')) e.classList.remove('fx-impact');
+			for (const e of app.querySelectorAll('.fx-hit')) e.classList.remove('fx-hit');
+		}, 940);
+		fxLater(() => finishFx(), 1320);
+	}
+	function finishFx() {
+		if (!st || st.waitingFor.type !== 'combatFx') { clearFx(); return; }
+		const gy = st.players.map(p => p.graveyard.length);
+		clearFx();
+		act(MD.resolveCombatFx(st));
+		st.players.forEach((p, i) => {
+			if (p.graveyard.length > gy[i]) {
+				const el = app.querySelector('.ppanel[data-idx="' + i + '"] .counts');
+				if (el) {
+					el.classList.add('gy-pulse');
+					setTimeout(() => el.classList.remove('gy-pulse'), 900);
+				}
+			}
+		});
+	}
+
 	// ---- 主渲染 ----
 	function render() {
 		if (!st) return;
@@ -316,10 +526,11 @@
 		const snap = {
 			l0: st.players[0].life, l1: st.players[1].life,
 			dmg: st.players.reduce((s, p) => s + p.battlefield.reduce((x, e) => x + e.damage, 0), 0),
-			turn: st.turnNumber, over: !!st.over
+			turn: st.turnNumber, over: !!st.over, fx: wf.type === 'combatFx'
 		};
 		if (prevSnap) {
-			if (snap.l0 < prevSnap.l0 || snap.l1 < prevSnap.l1 || snap.dmg > prevSnap.dmg) MD.sound.damage();
+			// 战斗演出已经放过撞击声，落地那一帧不再重复
+			if (!prevSnap.fx && (snap.l0 < prevSnap.l0 || snap.l1 < prevSnap.l1 || snap.dmg > prevSnap.dmg)) MD.sound.damage();
 			if (snap.turn !== prevSnap.turn) MD.sound.turn();
 			if (snap.over && !prevSnap.over) MD.sound.win();
 		}
@@ -359,13 +570,29 @@
 		if (stepsEl && onStep)
 			stepsEl.scrollLeft = Math.max(0, onStep.offsetLeft - (stepsEl.clientWidth - onStep.offsetWidth) / 2);
 		// 双方手牌常显、页面较长：决策权易手时把该方手牌区滚到视野中央
-		if (wf.type !== 'gameOver' && wf.player !== prevFocus) {
+		if (wf.type === 'combatFx') prevFocus = wf.player;
+		else if (wf.type !== 'gameOver' && wf.player !== prevFocus) {
 			prevFocus = wf.player;
 			const zones = app.querySelectorAll('.handzone');
 			const target = zones[wf.player === 1 ? 0 : 1];
-			if (target && target.scrollIntoView) {
-				const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-				target.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+			if (target && target.scrollIntoView)
+				target.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'auto' : 'smooth' });
+		}
+		// 战斗伤害演出（减少动态偏好时直接结算）
+		if (wf.type === 'combatFx' && !reduceMotion() && !fxSkip.parentNode)
+			document.body.appendChild(fxSkip);
+		if (wf.type === 'combatFx' && !fxRunning) {
+			if (reduceMotion()) finishFx();
+			else {
+				// rAF 等下一帧布局稳定；后台标签页 rAF 会暂停，用定时器兜底避免卡住对局
+				let started = false;
+				const start = () => {
+					if (started || fxRunning) return;
+					started = true;
+					if (st && st.waitingFor.type === 'combatFx') playCombatFx();
+				};
+				requestAnimationFrame(start);
+				fxLater(start, 90);
 			}
 		}
 	}
@@ -458,20 +685,33 @@
 			if (wf.type === 'target') act(MD.chooseTarget(st, { kind: 'spell', uid }));
 			break;
 		case 'pass': act(MD.passPriority(st, wf.player)); break;
+		case 'attack-all': act(MD.attackAll(st)); break;
 		case 'confirm-attack': act(MD.confirmAttackers(st)); break;
 		case 'confirm-block': act(MD.confirmBlockers(st)); break;
+		case 'skip-fx': finishFx(); break;
 		case 'keep': act(MD.mulliganDecision(st, true)); break;
 		case 'mull': act(MD.mulliganDecision(st, false)); break;
 		case 'confirm-bottom': act(MD.confirmBottom(st)); break;
 		case 'confirm-discard': act(MD.confirmDiscard(st)); break;
 		case 'cancel-cast': act(MD.cancelCast(st)); break;
-		case 'sound': MD.sound.toggle(); render(); break;
+		case 'sound': {
+			MD.sound.toggle();
+			// 演出中不能整体重渲染（会清掉对撞动画的类），只就地更新按钮
+			const sb = app.querySelector('.soundbtn');
+			if (fxRunning && sb) {
+				sb.textContent = MD.sound.on ? '♪ 音效开' : '♪ 音效关';
+				sb.classList.toggle('off', !MD.sound.on);
+			} else render();
+			break;
+		}
 		case 'newgame': newGame(); break;
 		}
 	});
 
 	function newGame() {
+		clearFx();
 		st = MD.newGame(MD.DECKS.RG.cards, MD.DECKS.WU.cards, '玩家一·红绿', '玩家二·白蓝');
+		st.fxMode = true; // UI 在战斗伤害步骤暂停，先播对撞演出再落地伤害
 		selBlocker = null;
 		selHand = null;
 		prevSnap = null;

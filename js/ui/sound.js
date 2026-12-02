@@ -54,6 +54,10 @@
 		cast() { tone(523, 0.18, 'triangle', 0.10); tone(784, 0.22, 'triangle', 0.08, 0.06); tone(1046, 0.3, 'sine', 0.06, 0.12); },
 		mana() { tone(880, 0.09, 'sine', 0.07); tone(1320, 0.07, 'sine', 0.045, 0.03); },
 		damage() { noise(0.18, 0.2, 900); tone(110, 0.22, 'sine', 0.16); },
+		// 战斗演出：冲锋（上扬）→ 对撞（金属噪声+低频）→ 致命（下沉）
+		charge() { tone(196, 0.3, 'sawtooth', 0.045); tone(294, 0.28, 'triangle', 0.05, 0.1); tone(392, 0.22, 'sine', 0.04, 0.2); },
+		clash() { noise(0.1, 0.22, 3200); noise(0.22, 0.16, 700, 0.02); tone(150, 0.2, 'square', 0.07); tone(78, 0.3, 'sine', 0.16); },
+		lethal() { tone(330, 0.16, 'triangle', 0.07); tone(196, 0.22, 'triangle', 0.07, 0.1); tone(98, 0.4, 'sine', 0.12, 0.2); noise(0.3, 0.09, 500, 0.18); },
 		turn() { tone(392, 0.3, 'sine', 0.07); tone(587, 0.35, 'sine', 0.055, 0.08); },
 		error() { tone(160, 0.16, 'sawtooth', 0.05); },
 		win() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.4, 'triangle', 0.1, i * 0.12)); },

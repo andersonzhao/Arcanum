@@ -94,6 +94,7 @@
 			waitingFor: { type: 'mulligan', player: 0 },
 			attackers: [], blocks: {}, pendingCast: null,
 			manaTaps: [],
+			fxMode: false, combatFx: null,
 			over: null, log: []
 		};
 		st.players[0].library = MD.shuffle(deckA.map(MD.makeCard));

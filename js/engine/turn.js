@@ -35,11 +35,19 @@
 			st.blocks = {};
 			st.waitingFor = { type: 'blockers', player: 1 - st.active };
 			return;
-		case 'damage':
-			MD.combatDamage(st);
+		case 'damage': {
+			// 先算「分配计划」不改状态；演出模式下交给 UI 播对撞，再 resolveCombatFx 落地
+			const plan = MD.planCombatDamage(st);
+			if (st.fxMode && plan.hits.length) {
+				st.combatFx = plan;
+				st.waitingFor = { type: 'combatFx', player: st.active };
+				return;
+			}
+			MD.applyCombatPlan(st, plan);
 			MD.sba(st);
 			if (st.over) return;
 			return MD.advance(st);
+		}
 		case 'cleanup': {
 			for (const p of st.players) for (const perm of p.battlefield) {
 				perm.damage = 0; perm.dtMark = false; perm.pumps = [];
@@ -195,10 +203,12 @@
 		return { ok: true };
 	};
 
-	// ---- 战斗伤害（ simultaneous：全部标记完再 SBA）----
-	MD.combatDamage = function (st) {
+	// ---- 战斗伤害 ----
+	// 分两段：planCombatDamage 只算「分配计划」不改状态（供 UI 先播对撞演出），
+	// applyCombatPlan 一次性标记全部伤害（simultaneous），随后由调用方执行 SBA。
+	MD.planCombatDamage = function (st) {
 		const defIdx = 1 - st.active;
-		const lifegain = [0, 0];
+		const plan = { defIdx, hits: [], life: [0, 0], lifegain: [0, 0] };
 		for (const aUid of st.attackers) {
 			const fa = MD.findPerm(st, aUid);
 			if (!fa) continue; // 攻击者已离场
@@ -210,9 +220,8 @@
 			}).filter(Boolean);
 			let dealt = 0;
 			if (blockers.length === 0) {
-				st.players[defIdx].life -= power;
-				dealt = power;
-				MD.log(st, ad.name + ' 未被阻挡，对 ' + st.players[defIdx].name + ' 造成 ' + power + ' 点伤害。');
+				plan.life[defIdx] -= power; dealt = power;
+				plan.hits.push({ kind: 'face', src: aUid, srcName: ad.name, player: defIdx, amount: power, controller: atk.controller });
 			} else {
 				let remaining = power;
 				const trample = MD.hasKw(atk, 'trample');
@@ -222,33 +231,93 @@
 					const last = i === blockers.length - 1;
 					const assign = trample ? Math.min(remaining, need)
 						: (last ? remaining : Math.min(remaining, need));
-					blk.damage += assign; dealt += assign; remaining -= assign;
-					if (MD.hasKw(atk, 'deathtouch') && assign > 0) blk.dtMark = true;
-					MD.log(st, ad.name + ' 对 ' + MD.permDef(blk).name + ' 分配 ' + assign + ' 点伤害。');
+					dealt += assign; remaining -= assign;
+					plan.hits.push({
+						kind: 'clash', src: aUid, srcName: ad.name, target: blk.uid, targetName: MD.permDef(blk).name,
+						amount: assign, dt: MD.hasKw(atk, 'deathtouch') && assign > 0,
+						controller: atk.controller, targetController: blk.controller
+					});
 				});
 				if (trample && remaining > 0) {
-					st.players[defIdx].life -= remaining;
-					dealt += remaining;
-					MD.log(st, ad.name + ' 践踏溢出 ' + remaining + ' 点伤害给 ' + st.players[defIdx].name + '。');
+					plan.life[defIdx] -= remaining; dealt += remaining;
+					plan.hits.push({ kind: 'trample', src: aUid, srcName: ad.name, player: defIdx, amount: remaining, controller: atk.controller });
 				}
 				// 阻挡者同时反击
 				for (const blk of blockers) {
 					const bp = MD.effPower(st, blk);
-					if (bp > 0) {
-						atk.damage += bp;
-						if (MD.hasKw(blk, 'deathtouch')) atk.dtMark = true;
-						MD.log(st, MD.permDef(blk).name + ' 对 ' + ad.name + ' 造成 ' + bp + ' 点伤害。');
-					}
+					if (bp > 0) plan.hits.push({
+						kind: 'riposte', src: blk.uid, srcName: MD.permDef(blk).name, target: aUid, targetName: ad.name,
+						amount: bp, dt: MD.hasKw(blk, 'deathtouch'),
+						controller: blk.controller, targetController: atk.controller
+					});
 				}
 			}
-			if (MD.hasKw(atk, 'lifelink')) lifegain[atk.controller] += dealt;
+			if (MD.hasKw(atk, 'lifelink')) plan.lifegain[atk.controller] += dealt;
 			for (const blk of blockers)
-				if (MD.hasKw(blk, 'lifelink')) lifegain[blk.controller] += MD.effPower(st, blk);
+				if (MD.hasKw(blk, 'lifelink')) plan.lifegain[blk.controller] += MD.effPower(st, blk);
 		}
-		for (let i = 0; i < 2; i++) if (lifegain[i] > 0) {
-			st.players[i].life += lifegain[i];
-			MD.log(st, st.players[i].name + ' 系命回复 ' + lifegain[i] + ' 点生命。');
+		return plan;
+	};
+
+	MD.applyCombatPlan = function (st, plan) {
+		for (const h of plan.hits) {
+			if (h.kind === 'face' || h.kind === 'trample') {
+				st.players[h.player].life -= h.amount;
+				MD.log(st, h.kind === 'face'
+					? h.srcName + ' 未被阻挡，对 ' + st.players[h.player].name + ' 造成 ' + h.amount + ' 点伤害。'
+					: h.srcName + ' 践踏溢出 ' + h.amount + ' 点伤害给 ' + st.players[h.player].name + '。');
+			} else {
+				const f = MD.findPerm(st, h.target);
+				if (!f) continue; // 目标已离场
+				f.perm.damage += h.amount;
+				if (h.dt) f.perm.dtMark = true;
+				MD.log(st, h.kind === 'clash'
+					? h.srcName + ' 对 ' + h.targetName + ' 分配 ' + h.amount + ' 点伤害。'
+					: h.srcName + ' 对 ' + h.targetName + ' 造成 ' + h.amount + ' 点伤害。');
+			}
 		}
+		for (let i = 0; i < 2; i++) if (plan.lifegain[i] > 0) {
+			st.players[i].life += plan.lifegain[i];
+			MD.log(st, st.players[i].name + ' 系命回复 ' + plan.lifegain[i] + ' 点生命。');
+		}
+	};
+
+	MD.combatDamage = function (st) {
+		MD.applyCombatPlan(st, MD.planCombatDamage(st));
+	};
+
+	// 演出模式（UI 开启）：伤害步骤先停在 combatFx，播完对撞动画再落地伤害
+	MD.resolveCombatFx = function (st) {
+		if (!st.combatFx || st.waitingFor.type !== 'combatFx') return { ok: false, error: '当前没有待结算的战斗伤害' };
+		const plan = st.combatFx;
+		st.combatFx = null;
+		MD.applyCombatPlan(st, plan);
+		MD.sba(st);
+		if (!st.over) MD.advance(st);
+		return { ok: true };
+	};
+
+	// ---- 宣告辅助 ----
+	MD.legalAttackers = function (st) {
+		return st.players[st.active].battlefield.filter(p => MD.canAttack(st, p));
+	};
+	// 全部攻击；已全选时再点则清空
+	MD.attackAll = function (st) {
+		if (st.waitingFor.type !== 'attackers') return { ok: false, error: '现在不是宣告攻击者步骤' };
+		const legal = MD.legalAttackers(st);
+		if (!legal.length) return { ok: false, error: '没有可攻击的生物' };
+		const all = legal.every(p => st.attackers.includes(p.uid));
+		st.attackers = all ? [] : legal.map(p => p.uid);
+		return { ok: true, selected: st.attackers.length };
+	};
+	MD.anyLegalBlock = function (st) {
+		const def = st.players[1 - st.active];
+		for (const b of def.battlefield)
+			for (const aUid of st.attackers) {
+				const fa = MD.findPerm(st, aUid);
+				if (fa && MD.canBlock(st, b, fa.perm)) return true;
+			}
+		return false;
 	};
 
 	// ---- 清理弃牌 ----
