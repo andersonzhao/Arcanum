@@ -1,9 +1,9 @@
-# 法力对决 Mana Duel
+# ARCANUM · 空想对决
 
 一个开源的集换式卡牌对战游戏网页原型，玩法机制致敬《万智牌》（Magic: The Gathering），
 但**全部卡牌、名称、美术均为原创**，与威世智（Wizards of the Coast）无任何关联。
 
-> 工作名 `mana-duel`，正式名称待定。
+> 正式名 **ARCANUM · 空想对决**（Phantasm Duel）；仓库与文件夹沿用工作名 `mana-duel`。
 
 ## 运行
 

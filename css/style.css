@@ -1,4 +1,4 @@
-/* 法力对决 — 西方秘仪主题：烛金饰边、虚空靛底、余烬浮尘、羊皮纸暗纹 */
+/* ARCANUM 空想对决 — 西方秘仪主题：烛金饰边、虚空靛底、余烬浮尘、羊皮纸暗纹 */
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html { scrollbar-width: thin; scrollbar-color: #c9a227 #14101f; }
 body {
@@ -59,12 +59,12 @@ body::after {
 .topbar { display: flex; align-items: center; gap: 14px; padding: 10px 2px 12px; flex-wrap: wrap; border-bottom: 1px solid #c9a22733; box-shadow: 0 1px 0 #00000088; }
 .brand { display: flex; flex-direction: column; line-height: 1.1; }
 .topbar h1 {
-	font-size: 26px; letter-spacing: 8px; font-weight: bold;
+	font-size: 30px; letter-spacing: 12px; font-weight: bold;
 	background: linear-gradient(180deg, #f6e6b4 10%, #e8c86a 45%, #a8801f 90%);
 	-webkit-background-clip: text; background-clip: text; color: transparent;
 	text-shadow: 0 0 22px #c9a22733;
 }
-.brandsub { font-size: 9px; letter-spacing: 5px; color: #8f86a8; margin-top: 2px; }
+.brandsub { font-size: 10px; letter-spacing: 3px; color: #9a8fb8; margin-top: 3px; }
 .turninfo {
 	font-size: 12px; color: #d6cdb4; letter-spacing: 1px;
 	background: #18142899; border: 1px solid #3a2f55; border-radius: 8px; padding: 5px 10px;
@@ -304,7 +304,8 @@ button:disabled { opacity: .4; cursor: not-allowed; transform: none; }
 #toast.show { opacity: 1; }
 
 @media (max-width: 640px) {
-	.topbar h1 { font-size: 20px; letter-spacing: 4px; }
+	.topbar h1 { font-size: 22px; letter-spacing: 6px; }
+	.brandsub { font-size: 9px; letter-spacing: 2px; }
 	.card { width: 112px; min-height: 168px; }
 	.card .art { height: 52px; }
 	.steps span { font-size: 9px; padding: 2px 5px; }

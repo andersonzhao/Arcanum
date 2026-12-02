@@ -1,4 +1,4 @@
-/* Mana Duel 引擎核心：常量、工具、对局状态工厂。
+/* ARCANUM（空想对决）引擎核心：常量、工具、对局状态工厂。
  * 本文件及 engine/ 下所有文件不依赖 DOM，可独立单元测试。 */
 (function () {
 	'use strict';

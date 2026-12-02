@@ -311,6 +311,6 @@
 	out.innerHTML = '<h2>' + pass + ' 通过 / ' + fail + ' 失败（共 ' + tests.length + '）</h2>' +
 		results.map(r => '<div class="' + (r.ok ? 'pass' : 'fail') + '">' +
 			(r.ok ? '✓ ' : '✗ ') + r.name + (r.err ? ' — ' + r.err : '') + '</div>').join('');
-	document.title = (fail === 0 ? 'ALL PASS' : 'FAIL ' + fail) + ' - Mana Duel Tests';
+	document.title = (fail === 0 ? 'ALL PASS' : 'FAIL ' + fail) + ' - ARCANUM Tests';
 	console.log('Tests:', pass, 'pass,', fail, 'fail');
 })();

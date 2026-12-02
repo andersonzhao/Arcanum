@@ -272,7 +272,7 @@
 			overBanner = '<div class="banner over">✦ ' + esc(w) + ' — ' + esc(st.over.reason) + ' ✦</div>';
 		}
 		app.innerHTML =
-			'<div class="topbar"><div class="brand"><h1>法力对决</h1><span class="brandsub">MANA DUEL · ARCANUM</span></div>' +
+			'<div class="topbar"><div class="brand"><h1>ARCANUM</h1><span class="brandsub">空想对决 · PHANTASM DUEL</span></div>' +
 			'<span class="turninfo">第 ' + st.turnNumber + ' 回合 · ' + esc(st.players[st.active].name) + ' 的回合</span>' +
 			'<div class="steps">' + steps + '</div><span class="spacer"></span>' +
 			'<button class="ghost soundbtn' + (MD.sound.on ? '' : ' off') + '" data-act="sound">' + (MD.sound.on ? '♪ 音效开' : '♪ 音效关') + '</button>' +
