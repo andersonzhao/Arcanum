@@ -4,6 +4,7 @@
 	const MD = window.MD;
 	let st = null;
 	let selBlocker = null;
+	let prevSnap = null;
 	const app = document.getElementById('app');
 	const toastEl = document.getElementById('toast');
 	let toastTimer = null;
@@ -18,18 +19,57 @@
 		return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 	}
 	function act(result) {
-		if (result && result.ok === false && result.error) toast(result.error);
+		if (result && result.ok === false && result.error) { toast(result.error); MD.sound.error(); }
 		selBlocker = null;
 		render();
 	}
 
 	// ---- 渲染 helpers ----
+	const FRAME = { W: '#d8c890', U: '#4aa3ff', B: '#a06ad8', R: '#d4482e', G: '#58a05c', C: '#9a9a9a' };
+	const RUNE = { W: '✶', U: '≋', B: '☍', R: '△', G: '❋', C: '◇' };
+	function frameColor(d) {
+		if (d.type === 'land' || !d.colors || d.colors.length !== 1) return FRAME.C;
+		return FRAME[d.colors[0]] || FRAME.C;
+	}
+	function hash(s) {
+		let h = 2166136261;
+		for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+		return h >>> 0;
+	}
+	// 原创秘仪纹章：由卡牌 id 确定性生成的几何法阵（非任何现成卡图）
+	function sigilSvg(d) {
+		const h = hash(d.id);
+		const col = frameColor(d);
+		const n = 3 + (h % 4);
+		const rot = (h % 360) * Math.PI / 180;
+		const rays = 6 + ((h >> 5) % 6);
+		let poly = '';
+		for (let i = 0; i < n; i++) {
+			const a = rot + i * 2 * Math.PI / n;
+			poly += (50 + 15 * Math.cos(a)).toFixed(1) + ',' + (31 + 15 * Math.sin(a)).toFixed(1) + ' ';
+		}
+		let lines = '';
+		for (let i = 0; i < rays; i++) {
+			const a = rot + i * 2 * Math.PI / rays;
+			lines += '<line x1="' + (50 + 24 * Math.cos(a)).toFixed(1) + '" y1="' + (31 + 24 * Math.sin(a)).toFixed(1) +
+				'" x2="' + (50 + 28 * Math.cos(a)).toFixed(1) + '" y2="' + (31 + 28 * Math.sin(a)).toFixed(1) +
+				'" stroke="' + col + '" stroke-opacity=".45" stroke-width=".7"/>';
+		}
+		const rune = (d.colors && d.colors.length === 1) ? RUNE[d.colors[0]] : '✦';
+		return '<svg viewBox="0 0 100 62" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
+			'<circle cx="50" cy="31" r="24" fill="none" stroke="' + col + '" stroke-opacity=".55" stroke-width="1"/>' +
+			'<circle cx="50" cy="31" r="19" fill="none" stroke="' + col + '" stroke-opacity=".3" stroke-width=".6" stroke-dasharray="2 3"/>' +
+			lines +
+			'<polygon points="' + poly.trim() + '" fill="' + col + '" fill-opacity=".14" stroke="' + col + '" stroke-opacity=".85" stroke-width=".8"/>' +
+			'<text x="50" y="36" text-anchor="middle" font-size="13" fill="' + col + '" fill-opacity=".95" font-family="Georgia,serif">' + rune + '</text>' +
+			'</svg>';
+	}
 	function costHtml(cost) {
 		const c = MD.normCost(cost);
-		let s = c.g ? '<span class="cost-g">' + c.g + '</span>' : '';
+		let s = c.g ? '<span class="pip pip-g">' + c.g + '</span>' : '';
 		for (const col of MD.COLORS)
-			for (let i = 0; i < c[col]; i++) s += '<span class="cost-' + col + '">' + col + '</span>';
-		return s || '<span class="cost-g">0</span>';
+			for (let i = 0; i < c[col]; i++) s += '<span class="pip pip-' + col + '">' + col + '</span>';
+		return s || '<span class="pip pip-g">0</span>';
 	}
 	function colorClass(d) {
 		if (d.type === 'land') return 'cC';
@@ -55,9 +95,10 @@
 			pt = '<div class="cpt ' + cls + '">' + p + '/' + t + '</div>';
 		}
 		const kw = perm ? kwText(perm) : (d.keywords || []).map(k => MD.KEYWORDS[k]).join('·');
-		return '<div class="cname">' + esc(d.name) + '</div>' +
-			(d.type !== 'land' ? '<div class="ccost">' + costHtml(d.cost) + '</div>' : '') +
-			'<div class="ctype">' + typeName(d) + (d.artifact ? '·神器' : '') + '</div>' +
+		return '<div class="crown"><span class="cname">' + esc(d.name) + '</span>' +
+			(d.type !== 'land' ? '<span class="ccost">' + costHtml(d.cost) + '</span>' : '') + '</div>' +
+			'<div class="art">' + sigilSvg(d) + '</div>' +
+			'<div class="typeline"><span class="ctype">' + typeName(d) + (d.artifact ? '·神器' : '') + '</span><span class="setglyph">✦</span></div>' +
 			(kw ? '<div class="kw">' + esc(kw) + '</div>' : '') +
 			'<div class="ctext">' + esc(d.text || '') + '</div>' + pt;
 	}
@@ -86,6 +127,7 @@
 			if (MD.legalTargets(st, pc.player, pd).perms.includes(perm.uid)) { cls.push('targetable'); clickable = true; }
 		}
 		if (selBlocker === perm.uid) cls.push('selected');
+		if (clickable) cls.push('playable');
 		let badges = '';
 		if (perm.damage > 0) badges += '<div class="dmg">-' + perm.damage + '</div>';
 		const blockers = st.blocks[perm.uid];
@@ -114,7 +156,7 @@
 		for (const c of ['W', 'U', 'B', 'R', 'G', 'C'])
 			mana += '<span class="mchip ' + (p.mana[c] > 0 ? 'has' : '') + '">' + MD.COLOR_ICONS[c] + p.mana[c] + '</span>';
 		return '<div class="' + cls + '" data-act="player" data-idx="' + idx + '">' +
-			'<span class="pname">' + esc(p.name) + (idx === st.active ? ' ⚔' : '') + '</span>' +
+			'<span class="pname">' + esc(p.name) + (idx === st.active ? ' ❖' : '') + '</span>' +
 			'<span class="life">' + p.life + '</span>' +
 			'<span class="manapool">' + mana + '</span>' +
 			'<span class="counts">牌库' + p.library.length + ' · 坟场' + p.graveyard.length + ' · 放逐' + p.exile.length +
@@ -191,6 +233,18 @@
 	function render() {
 		if (!st) return;
 		const wf = st.waitingFor;
+		// 音效：对比上一帧快照，把声音绑定到可见事件
+		const snap = {
+			l0: st.players[0].life, l1: st.players[1].life,
+			dmg: st.players.reduce((s, p) => s + p.battlefield.reduce((x, e) => x + e.damage, 0), 0),
+			turn: st.turnNumber, over: !!st.over
+		};
+		if (prevSnap) {
+			if (snap.l0 < prevSnap.l0 || snap.l1 < prevSnap.l1 || snap.dmg > prevSnap.dmg) MD.sound.damage();
+			if (snap.turn !== prevSnap.turn) MD.sound.turn();
+			if (snap.over && !prevSnap.over) MD.sound.win();
+		}
+		prevSnap = snap;
 		const showPlayer = wf.player !== undefined ? wf.player : st.active;
 		const sp = st.players[showPlayer];
 		// 手牌可点性
@@ -209,17 +263,19 @@
 			}
 			hand += handCardHtml(card, clickable, selectedUids.includes(card.uid), wf.type === 'priority' && !clickable);
 		}
-		const steps = MD.STEPS.map(s =>
-			'<span class="' + (s === MD.step(st) ? 'on' : '') + '">' + MD.STEP_NAMES[s] + '</span>').join('');
+		const cur = MD.STEPS.indexOf(MD.step(st));
+		const steps = MD.STEPS.map((s, i) =>
+			'<span class="' + (s === MD.step(st) ? 'on' : (cur >= 0 && i < cur ? 'done' : '')) + '">' + MD.STEP_NAMES[s] + '</span>').join('');
 		let overBanner = '';
 		if (st.over) {
 			const w = st.over.winner === 'draw' ? '平局' : st.players[st.over.winner].name + ' 获胜';
-			overBanner = '<div class="banner over">🏆 ' + esc(w) + ' — ' + esc(st.over.reason) + '</div>';
+			overBanner = '<div class="banner over">✦ ' + esc(w) + ' — ' + esc(st.over.reason) + ' ✦</div>';
 		}
 		app.innerHTML =
-			'<div class="topbar"><h1>法力对决</h1>' +
+			'<div class="topbar"><div class="brand"><h1>法力对决</h1><span class="brandsub">MANA DUEL · ARCANUM</span></div>' +
 			'<span class="turninfo">第 ' + st.turnNumber + ' 回合 · ' + esc(st.players[st.active].name) + ' 的回合</span>' +
 			'<div class="steps">' + steps + '</div><span class="spacer"></span>' +
+			'<button class="ghost soundbtn' + (MD.sound.on ? '' : ' off') + '" data-act="sound">' + (MD.sound.on ? '♪ 音效开' : '♪ 音效关') + '</button>' +
 			'<button class="ghost" data-act="newgame">新对局</button></div>' +
 			overBanner +
 			(wf.type !== 'gameOver' ? actionBarHtml() : '') +
@@ -249,11 +305,11 @@
 		if (wf.type === 'target') {
 			act(MD.chooseTarget(st, { kind: 'perm', uid }));
 		} else if (wf.type === 'attackers') {
-			if (MD.isLand(f.perm)) act(MD.tapForMana(st, wf.player, uid));
+			if (MD.isLand(f.perm)) { const r = MD.tapForMana(st, wf.player, uid); if (r.ok) MD.sound.mana(); act(r); }
 			else act(MD.toggleAttacker(st, uid));
 		} else if (wf.type === 'blockers') {
 			if (f.perm.controller === wf.player) {
-				if (MD.isLand(f.perm)) { act(MD.tapForMana(st, wf.player, uid)); return; }
+				if (MD.isLand(f.perm)) { const r = MD.tapForMana(st, wf.player, uid); if (r.ok) MD.sound.mana(); act(r); return; }
 				// 已分配过 → 再点取消；否则选为阻挡者
 				let assigned = false;
 				for (const a in st.blocks) if (st.blocks[a].includes(uid)) assigned = true;
@@ -265,7 +321,9 @@
 				act(MD.assignBlock(st, b, uid));
 			}
 		} else if (wf.type === 'priority') {
-			act(MD.tapForMana(st, wf.player, uid));
+			const r = MD.tapForMana(st, wf.player, uid);
+			if (r.ok) MD.sound.mana();
+			act(r);
 		}
 	}
 	function onHandClick(uid) {
@@ -275,7 +333,11 @@
 			if (!card) return;
 			const d = MD.def(card.defId);
 			if (d.type === 'land') act(MD.playLand(st, wf.player, uid));
-			else act(MD.startCast(st, wf.player, uid));
+			else {
+				const r = MD.startCast(st, wf.player, uid);
+				if (r.ok) MD.sound.cast();
+				act(r);
+			}
 		} else if (wf.type === 'discard') {
 			act(MD.chooseDiscard(st, uid));
 		} else if (wf.type === 'bottom') {
@@ -305,6 +367,7 @@
 		case 'mull': act(MD.mulliganDecision(st, false)); break;
 		case 'confirm-bottom': act(MD.confirmBottom(st)); break;
 		case 'cancel-cast': act(MD.cancelCast(st)); break;
+		case 'sound': MD.sound.toggle(); render(); break;
 		case 'newgame': newGame(); break;
 		}
 	});
@@ -312,6 +375,8 @@
 	function newGame() {
 		st = MD.newGame(MD.DECKS.RG.cards, MD.DECKS.WU.cards, '玩家一·红绿', '玩家二·白蓝');
 		selBlocker = null;
+		prevSnap = null;
+		MD.sound.shuffle();
 		render();
 	}
 	newGame();
