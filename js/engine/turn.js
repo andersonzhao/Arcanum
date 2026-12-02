@@ -9,6 +9,7 @@
 		const step = MD.step(st);
 		const act = st.players[st.active];
 		for (const p of st.players) MD.emptyMana(p); // 法力池每步骤清空
+		st.manaTaps = []; // 本步骤的产费记录随之作废（撤销仅限当前步骤）
 		switch (step) {
 		case 'untap':
 			for (const perm of act.battlefield) { perm.tapped = false; perm.sick = false; }
@@ -97,7 +98,29 @@
 		if (!d.tapMana || f.perm.tapped) return { ok: false, error: '该永久物不能产法力或已横置' };
 		f.perm.tapped = true;
 		for (const c in d.tapMana) st.players[playerIdx].mana[c] += d.tapMana[c];
+		st.manaTaps.push({ uid: permUid, player: playerIdx, gain: Object.assign({}, d.tapMana) });
 		MD.log(st, st.players[playerIdx].name + ' 横置 ' + d.name + ' 产法力。');
+		return { ok: true };
+	};
+
+	// 撤销本步骤内的产费横置：再点一次已横置的地/产费永久物。
+	// 仅当产费记录存在且所产法力尚未被花掉时允许。
+	MD.undoTap = function (st, playerIdx, permUid) {
+		const wf = st.waitingFor;
+		const allowed = wf && ['priority', 'attackers', 'blockers', 'target'].includes(wf.type) && wf.player === playerIdx;
+		if (!allowed) return { ok: false, error: '现在不能撤销产费' };
+		const ri = st.manaTaps.findIndex(r => r.uid === permUid && r.player === playerIdx);
+		if (ri < 0) return { ok: false, error: '它不是本步骤产费横置的，无法撤销' };
+		const f = MD.findPerm(st, permUid);
+		if (!f) return { ok: false, error: '永久物已离场' };
+		const rec = st.manaTaps[ri];
+		const pool = st.players[playerIdx].mana;
+		for (const c in rec.gain)
+			if (pool[c] < rec.gain[c]) return { ok: false, error: '所产法力已被使用，无法撤销横置' };
+		for (const c in rec.gain) pool[c] -= rec.gain[c];
+		f.perm.tapped = false;
+		st.manaTaps.splice(ri, 1);
+		MD.log(st, st.players[playerIdx].name + ' 撤销横置 ' + MD.permDef(f.perm).name + '，退回法力。');
 		return { ok: true };
 	};
 
@@ -229,6 +252,33 @@
 	};
 
 	// ---- 清理弃牌 ----
+	// 两段式：先点选（可再点取消），选满后确认弃牌。
+	MD.toggleDiscard = function (st, cardUid) {
+		const wf = st.waitingFor;
+		if (!wf || wf.type !== 'discard') return { ok: false };
+		const i = wf.selected.indexOf(cardUid);
+		if (i >= 0) wf.selected.splice(i, 1);
+		else if (wf.selected.length < wf.count) wf.selected.push(cardUid);
+		else return { ok: false, error: '已选满 ' + wf.count + ' 张，先取消一张再换' };
+		return { ok: true };
+	};
+
+	MD.confirmDiscard = function (st) {
+		const wf = st.waitingFor;
+		if (!wf || wf.type !== 'discard' || wf.selected.length !== wf.count) return { ok: false };
+		const p = st.players[wf.player];
+		for (const uid of wf.selected) {
+			const i = p.hand.findIndex(c => c.uid === uid);
+			if (i >= 0) {
+				const card = p.hand.splice(i, 1)[0];
+				p.graveyard.push(card);
+				MD.log(st, p.name + ' 弃掉 ' + MD.def(card.defId).name + '。');
+			}
+		}
+		MD.nextTurn(st);
+		return { ok: true };
+	};
+
 	MD.chooseDiscard = function (st, cardUid) {
 		const wf = st.waitingFor;
 		if (!wf || wf.type !== 'discard') return { ok: false };

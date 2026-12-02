@@ -298,6 +298,51 @@
 			passBoth(st);
 			assert(st.players[st.active].battlefield.some(p => p.defId === 'u_scholar'));
 			eq(st.players[st.active].hand.length, before, '施放-1 进场抽+1');
+		}],
+		['撤销产费：再点一次重置并退回法力', () => {
+			const st = setup(); setStep(st, 'main1');
+			const land = putPerm(st, st.active, 'mountain');
+			assert(MD.tapForMana(st, st.active, land.uid).ok);
+			eq(st.players[st.active].mana.R, 1);
+			assert(MD.undoTap(st, st.active, land.uid).ok);
+			eq(st.players[st.active].mana.R, 0, '法力气退回');
+			assert(!land.tapped, '地应重置');
+			eq(st.manaTaps.length, 0);
+			assert(MD.tapForMana(st, st.active, land.uid).ok, '撤销后可再产费');
+		}],
+		['撤销产费：法力已花则拒绝，跨步骤作废', () => {
+			const st = setup(); setStep(st, 'main1');
+			const land = putPerm(st, st.active, 'mountain');
+			MD.tapForMana(st, st.active, land.uid);
+			st.players[st.active].mana.R = 0; // 模拟法力已被花掉
+			assert(!MD.undoTap(st, st.active, land.uid).ok, '法力已用应拒绝');
+			st.players[st.active].mana.R = 1;
+			assert(MD.undoTap(st, st.active, land.uid).ok);
+			MD.tapForMana(st, st.active, land.uid);
+			passBoth(st); // 推进步骤 → 记录作废
+			assert(!MD.undoTap(st, st.active, land.uid).ok, '跨步骤应拒绝');
+		}],
+		['弃牌两段式：点选可取消，选满确认', () => {
+			const st = setup();
+			const p = st.players[st.active];
+			st.waitingFor = { type: 'discard', player: st.active, count: 2, selected: [] };
+			const a = p.hand[0].uid, b = p.hand[1].uid, c = p.hand[2].uid;
+			MD.toggleDiscard(st, a); MD.toggleDiscard(st, b);
+			MD.toggleDiscard(st, a); // 再点取消
+			eq(st.waitingFor.selected.length, 1);
+			MD.toggleDiscard(st, c);
+			assert(MD.confirmDiscard(st).ok, '选满应可确认');
+			eq(p.hand.length, 5);
+			eq(p.graveyard.length, 2);
+			eq(st.turnNumber, 2, '弃牌后进入对手回合');
+		}],
+		['攻击者再点一次取消', () => {
+			const st = setup(); attackMode(st);
+			const bear = putPerm(st, st.active, 'g_bear');
+			assert(MD.toggleAttacker(st, bear.uid).ok);
+			eq(st.attackers.length, 1);
+			assert(MD.toggleAttacker(st, bear.uid).ok);
+			eq(st.attackers.length, 0, '再点应取消');
 		}]
 	];
 

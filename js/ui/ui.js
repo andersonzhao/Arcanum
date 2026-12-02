@@ -4,6 +4,7 @@
 	const MD = window.MD;
 	let st = null;
 	let selBlocker = null;
+	let selHand = null;
 	let prevSnap = null;
 	const app = document.getElementById('app');
 	const toastEl = document.getElementById('toast');
@@ -21,6 +22,7 @@
 	function act(result) {
 		if (result && result.ok === false && result.error) { toast(result.error); MD.sound.error(); }
 		selBlocker = null;
+		selHand = null;
 		render();
 	}
 
@@ -119,6 +121,10 @@
 		if (perm.sick && d.type === 'creature') cls.push('sick');
 		if (st.attackers.includes(perm.uid)) cls.push('attacking');
 		if (wf.type === 'priority' && wf.player === perm.controller && d.tapMana && !perm.tapped) clickable = true;
+		// 本步骤产费横置的永久物：再点一次可撤销
+		if (perm.tapped && wf.player === perm.controller &&
+			['priority', 'attackers', 'blockers', 'target'].includes(wf.type) &&
+			st.manaTaps.some(r => r.uid === perm.uid && r.player === perm.controller)) clickable = true;
 		if (wf.type === 'attackers' && perm.controller === st.active) clickable = true;
 		if (wf.type === 'blockers') clickable = true;
 		if (wf.type === 'target') {
@@ -152,11 +158,13 @@
 			targetable = MD.legalTargets(st, pc.player, pd).players.includes(idx);
 		}
 		const cls = ['ppanel', idx === st.active ? 'active' : '', targetable ? 'targetable' : ''].join(' ');
+		const hasPriority = wf.player === idx && wf.type !== 'gameOver';
 		let mana = '';
 		for (const c of ['W', 'U', 'B', 'R', 'G', 'C'])
 			mana += '<span class="mchip ' + (p.mana[c] > 0 ? 'has' : '') + '">' + MD.COLOR_ICONS[c] + p.mana[c] + '</span>';
 		return '<div class="' + cls + '" data-act="player" data-idx="' + idx + '">' +
 			'<span class="pname">' + esc(p.name) + (idx === st.active ? ' ❖' : '') + '</span>' +
+			(hasPriority ? '<span class="pri-badge">✦ 优先权</span>' : '') +
 			'<span class="life">' + p.life + '</span>' +
 			'<span class="manapool">' + mana + '</span>' +
 			'<span class="counts">牌库' + p.library.length + ' · 坟场' + p.graveyard.length + ' · 放逐' + p.exile.length +
@@ -191,42 +199,84 @@
 	}
 	function actionBarHtml() {
 		const wf = st.waitingFor;
-		const p = wf.player !== undefined ? st.players[wf.player] : null;
 		let hint = '', btns = '';
 		switch (wf.type) {
 		case 'mulligan':
-			hint = esc(p.name) + '：保留起手，还是调度重抽？（伦敦调度：每次调度后需将 ' + (p.mulligans + 1) + ' 张牌置于牌库底）';
+			hint = '保留起手，还是调度重抽？';
 			btns = '<button data-act="keep">保留起手</button><button class="ghost" data-act="mull">调度重抽</button>';
 			break;
 		case 'bottom':
-			hint = esc(p.name) + '：选择 ' + wf.count + ' 张放到牌库底（已选 ' + wf.selected.length + '/' + wf.count + '）';
+			hint = '置于牌库底 ' + wf.selected.length + '/' + wf.count;
 			btns = '<button data-act="confirm-bottom" ' + (wf.selected.length !== wf.count ? 'disabled' : '') + '>确认</button>';
 			break;
 		case 'priority':
-			hint = esc(p.name) + ' 的优先权 · ' + MD.STEP_NAMES[MD.step(st)] +
-				' — 点手牌施放/下地，点自己的地产法力；变灰的手牌=法力不足或时机不对' + (st.stack.length ? '；双方让过则结算堆叠顶' : '；双方让过则推进步骤');
 			btns = '<button data-act="pass">让过</button>';
 			break;
 		case 'target': {
 			const pc = st.pendingCast;
 			const d = MD.def(st.players[pc.player].hand.find(c => c.uid === pc.cardUid).defId);
-			hint = '为【' + esc(d.name) + '】选择目标（红色虚线框）';
+			hint = '为【' + esc(d.name) + '】选择目标';
 			btns = '<button class="ghost" data-act="cancel-cast">取消施放</button>';
 			break;
 		}
 		case 'attackers':
-			hint = esc(p.name) + '：点击生物宣告攻击（已选 ' + st.attackers.length + '），确认后横置（警戒除外）';
+			hint = '已选 ' + st.attackers.length + ' 个攻击者';
 			btns = '<button data-act="confirm-attack">确认攻击</button>';
 			break;
-		case 'blockers':
-			hint = esc(p.name) + '：先点自己的生物选为阻挡者，再点攻击者分配；再点一次该阻挡者取消';
+		case 'blockers': {
+			const n = Object.values(st.blocks).reduce((s, a) => s + a.length, 0);
+			hint = '已分配 ' + n + ' 个阻挡';
 			btns = '<button data-act="confirm-block">确认阻挡</button>';
 			break;
+		}
 		case 'discard':
-			hint = esc(p.name) + '：手牌超过 7 张，点击手牌弃掉（还需 ' + wf.count + ' 张）';
+			hint = '弃牌 ' + wf.selected.length + '/' + wf.count;
+			btns = '<button data-act="confirm-discard" ' + (wf.selected.length !== wf.count ? 'disabled' : '') + '>确认弃牌</button>';
 			break;
 		}
 		return '<div class="actionbar"><span class="hint">' + hint + '</span>' + btns + '</div>';
+	}
+	function helpHtml() {
+		const wf = st.waitingFor;
+		let text;
+		switch (wf.type) {
+		case 'mulligan':
+			text = '伦敦调度：每次调度重抽 7 张，之后需将调度次数张牌置于牌库底。双方保留后开局。';
+			break;
+		case 'bottom':
+			text = '点击手牌选择要放到牌库底的牌，再点一次取消；选满后点「确认」。';
+			break;
+		case 'priority':
+			text = '点手牌施放/下地：先点选，再点一次确认（需要目标的咒语进入目标选择，可取消）。' +
+				'点自己的地产法力；再点一次本步骤产费横置的地可撤销（法力未花时）。' +
+				'变灰的手牌 = 法力不足或时机不对。' +
+				(st.stack.length ? '双方让过则结算堆叠顶。' : '双方让过则推进步骤。');
+			break;
+		case 'target':
+			text = '点击红色虚线框的目标（永久物/玩家/堆叠咒语）；点「取消施放」可退回手牌。';
+			break;
+		case 'attackers':
+			text = '点击生物宣告攻击，再点一次取消；确认后横置（警戒除外）。横置/召唤失调/守军不能攻击。';
+			break;
+		case 'blockers':
+			text = '先点自己的生物选为阻挡者，再点攻击者分配；再点一次该阻挡者取消。飞行需延势/飞行才能挡。';
+			break;
+		case 'discard':
+			text = '手牌超过 7 张：点击手牌选择弃牌，再点一次取消；选满后点「确认弃牌」。';
+			break;
+		default:
+			text = '对局结束。点右上「新对局」重开。';
+		}
+		return '<div class="panel help"><h3>✦ 指引 · ' + esc(MD.STEP_NAMES[MD.step(st)] || '调度') + '</h3><p>' + esc(text) + '</p></div>';
+	}
+	function bfZonesHtml(idx) {
+		const bf = st.players[idx].battlefield;
+		const lands = bf.filter(p => MD.isLand(p));
+		const others = bf.filter(p => !MD.isLand(p));
+		return '<div class="bf-zone"><div class="zone-label">地脉</div>' +
+			'<div class="battlefield lands">' + (lands.map(permHtml).join('') || '<span class="zone-empty">无地</span>') + '</div></div>' +
+			'<div class="bf-zone"><div class="zone-label">生物 · 神器 · 结界</div>' +
+			'<div class="battlefield">' + (others.map(permHtml).join('') || '<span class="zone-empty">无永久物</span>') + '</div></div>';
 	}
 
 	// ---- 主渲染 ----
@@ -249,8 +299,8 @@
 		const sp = st.players[showPlayer];
 		// 手牌可点性
 		let handClickable = false, selectedUids = [];
-		if (wf.type === 'priority') handClickable = true;
-		if (wf.type === 'discard') handClickable = true;
+		if (wf.type === 'priority') { handClickable = true; if (selHand != null) selectedUids = [selHand]; }
+		if (wf.type === 'discard') { handClickable = true; selectedUids = wf.selected; }
 		if (wf.type === 'bottom') { handClickable = true; selectedUids = wf.selected; }
 		let hand = '';
 		for (const card of sp.hand) {
@@ -281,15 +331,14 @@
 			(wf.type !== 'gameOver' ? actionBarHtml() : '') +
 			'<div class="main"><div>' +
 			playerPanelHtml(1) +
-			'<div class="bf-label">' + esc(st.players[1].name) + ' 的战场</div>' +
-			'<div class="battlefield">' + st.players[1].battlefield.map(permHtml).join('') + '</div>' +
-			'<div class="battlefield">' + st.players[0].battlefield.map(permHtml).join('') + '</div>' +
-			'<div class="bf-label">' + esc(st.players[0].name) + ' 的战场</div>' +
+			bfZonesHtml(1) +
+			bfZonesHtml(0) +
 			playerPanelHtml(0) +
 			'<div class="handzone"><h3>' + esc(sp.name) + ' 的手牌（' + sp.hand.length + '）' +
-			(wf.type === 'priority' && showPlayer !== st.active ? ' · 响应窗口' : '') + '</h3>' +
+			(wf.type === 'priority' && showPlayer !== st.active ? ' · 响应窗口' : '') +
+			(wf.type === 'priority' && selHand != null ? ' · 再点一次确认，点其他牌换选' : '') + '</h3>' +
 			'<div class="hand">' + (hand || '<span class="counts">无手牌</span>') + '</div></div>' +
-			'</div><div class="side">' + stackHtml() +
+			'</div><div class="side">' + stackHtml() + helpHtml() +
 			'<div class="panel"><h3>对局日志</h3><div class="log" id="log">' +
 			st.log.map(l => '<div>' + esc(l) + '</div>').join('') + '</div></div>' +
 			'</div></div>';
@@ -298,6 +347,19 @@
 	}
 
 	// ---- 交互路由 ----
+	// 产费/撤销：本步骤产费横置的再点一次 = 撤销；否则尝试产费
+	function tapOrUndo(wf, uid) {
+		const f = MD.findPerm(st, uid);
+		if (f && f.perm.tapped && st.manaTaps.some(r => r.uid === uid && r.player === wf.player)) {
+			const r = MD.undoTap(st, wf.player, uid);
+			if (r.ok) MD.sound.mana();
+			act(r);
+		} else {
+			const r = MD.tapForMana(st, wf.player, uid);
+			if (r.ok) MD.sound.mana();
+			act(r);
+		}
+	}
 	function onPermClick(uid) {
 		const wf = st.waitingFor;
 		const f = MD.findPerm(st, uid);
@@ -305,11 +367,11 @@
 		if (wf.type === 'target') {
 			act(MD.chooseTarget(st, { kind: 'perm', uid }));
 		} else if (wf.type === 'attackers') {
-			if (MD.isLand(f.perm)) { const r = MD.tapForMana(st, wf.player, uid); if (r.ok) MD.sound.mana(); act(r); }
+			if (MD.isLand(f.perm)) tapOrUndo(wf, uid);
 			else act(MD.toggleAttacker(st, uid));
 		} else if (wf.type === 'blockers') {
 			if (f.perm.controller === wf.player) {
-				if (MD.isLand(f.perm)) { const r = MD.tapForMana(st, wf.player, uid); if (r.ok) MD.sound.mana(); act(r); return; }
+				if (MD.isLand(f.perm)) { tapOrUndo(wf, uid); return; }
 				// 已分配过 → 再点取消；否则选为阻挡者
 				let assigned = false;
 				for (const a in st.blocks) if (st.blocks[a].includes(uid)) assigned = true;
@@ -321,9 +383,7 @@
 				act(MD.assignBlock(st, b, uid));
 			}
 		} else if (wf.type === 'priority') {
-			const r = MD.tapForMana(st, wf.player, uid);
-			if (r.ok) MD.sound.mana();
-			act(r);
+			tapOrUndo(wf, uid);
 		}
 	}
 	function onHandClick(uid) {
@@ -332,14 +392,27 @@
 			const card = st.players[wf.player].hand.find(c => c.uid === uid);
 			if (!card) return;
 			const d = MD.def(card.defId);
-			if (d.type === 'land') act(MD.playLand(st, wf.player, uid));
-			else {
+			if (d.type === 'land') {
+				// 两段式：先点选，再点确认下地
+				if (selHand === uid) { selHand = null; act(MD.playLand(st, wf.player, uid)); }
+				else { selHand = uid; render(); }
+			} else if (MD.targetSpec(d) !== 'none') {
+				// 需要目标：进入目标选择（本身可取消）
+				selHand = null;
 				const r = MD.startCast(st, wf.player, uid);
 				if (r.ok) MD.sound.cast();
 				act(r);
+			} else {
+				// 无目标咒语：先点选，再点确认施放
+				if (selHand === uid) {
+					selHand = null;
+					const r = MD.startCast(st, wf.player, uid);
+					if (r.ok) MD.sound.cast();
+					act(r);
+				} else { selHand = uid; render(); }
 			}
 		} else if (wf.type === 'discard') {
-			act(MD.chooseDiscard(st, uid));
+			act(MD.toggleDiscard(st, uid));
 		} else if (wf.type === 'bottom') {
 			act(MD.toggleBottom(st, uid));
 		}
@@ -366,6 +439,7 @@
 		case 'keep': act(MD.mulliganDecision(st, true)); break;
 		case 'mull': act(MD.mulliganDecision(st, false)); break;
 		case 'confirm-bottom': act(MD.confirmBottom(st)); break;
+		case 'confirm-discard': act(MD.confirmDiscard(st)); break;
 		case 'cancel-cast': act(MD.cancelCast(st)); break;
 		case 'sound': MD.sound.toggle(); render(); break;
 		case 'newgame': newGame(); break;
@@ -375,6 +449,7 @@
 	function newGame() {
 		st = MD.newGame(MD.DECKS.RG.cards, MD.DECKS.WU.cards, '玩家一·红绿', '玩家二·白蓝');
 		selBlocker = null;
+		selHand = null;
 		prevSnap = null;
 		MD.sound.shuffle();
 		render();

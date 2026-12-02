@@ -93,6 +93,7 @@
 			stack: [], priority: 0, passed: [false, false],
 			waitingFor: { type: 'mulligan', player: 0 },
 			attackers: [], blocks: {}, pendingCast: null,
+			manaTaps: [],
 			over: null, log: []
 		};
 		st.players[0].library = MD.shuffle(deckA.map(MD.makeCard));
