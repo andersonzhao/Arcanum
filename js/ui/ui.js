@@ -6,6 +6,7 @@
 	let selBlocker = null;
 	let selHand = null;
 	let prevSnap = null;
+	let prevFocus = null;
 	const app = document.getElementById('app');
 	const toastEl = document.getElementById('toast');
 	let toastTimer = null;
@@ -163,12 +164,14 @@
 		for (const c of ['W', 'U', 'B', 'R', 'G', 'C'])
 			mana += '<span class="mchip ' + (p.mana[c] > 0 ? 'has' : '') + '">' + MD.COLOR_ICONS[c] + p.mana[c] + '</span>';
 		return '<div class="' + cls + '" data-act="player" data-idx="' + idx + '">' +
+			'<div class="pinfo">' +
 			'<span class="pname">' + esc(p.name) + (idx === st.active ? ' ❖' : '') + '</span>' +
 			(hasPriority ? '<span class="pri-badge">✦ 优先权</span>' : '') +
 			'<span class="life">' + p.life + '</span>' +
 			'<span class="manapool">' + mana + '</span>' +
 			'<span class="counts">牌库' + p.library.length + ' · 坟场' + p.graveyard.length + ' · 放逐' + p.exile.length +
-			(p.landPlayed ? ' · 已下地' : '') + '</span></div>';
+			(p.landPlayed ? ' · 已下地' : '') + '</span></div>' +
+			panelActionsHtml(idx) + '</div>';
 	}
 	function stackHtml() {
 		const wf = st.waitingFor;
@@ -197,8 +200,10 @@
 		return '<div class="panel"><h3>堆叠（' + st.stack.length + '）' + (st.stack.length ? ' · 顶先结算' : '') + '</h3>' +
 			(items || '<div class="counts">空 — 咒语施放后进入这里，双方可响应</div>') + '</div>';
 	}
-	function actionBarHtml() {
+	// 行动按钮并入对应玩家面板：只有持有优先权/决策权的一方显示
+	function panelActionsHtml(idx) {
 		const wf = st.waitingFor;
+		if (wf.player !== idx || wf.type === 'gameOver') return '';
 		let hint = '', btns = '';
 		switch (wf.type) {
 		case 'mulligan':
@@ -234,7 +239,31 @@
 			btns = '<button data-act="confirm-discard" ' + (wf.selected.length !== wf.count ? 'disabled' : '') + '>确认弃牌</button>';
 			break;
 		}
-		return '<div class="actionbar"><span class="hint">' + hint + '</span>' + btns + '</div>';
+		return '<div class="pactions">' + (hint ? '<span class="ahint">' + hint + '</span>' : '') + btns + '</div>';
+	}
+	// 双方手牌整局可见，各自锚定在自己的玩家区域；仅决策方可点
+	function handHtml(idx) {
+		const p = st.players[idx];
+		const wf = st.waitingFor;
+		const mine = wf.player === idx;
+		let clickable = false, selectedUids = [];
+		if (mine && wf.type === 'priority') { clickable = true; if (selHand != null) selectedUids = [selHand]; }
+		if (mine && wf.type === 'discard') { clickable = true; selectedUids = wf.selected; }
+		if (mine && wf.type === 'bottom') { clickable = true; selectedUids = wf.selected; }
+		let cards = '';
+		for (const card of p.hand) {
+			let can = clickable;
+			if (mine && wf.type === 'priority') {
+				const d = MD.def(card.defId);
+				can = d.type === 'land' ? (MD.sorcerySpeed(st, idx) && !p.landPlayed) : MD.canCast(st, idx, card);
+			}
+			cards += handCardHtml(card, can, selectedUids.includes(card.uid), mine && wf.type === 'priority' && !can);
+		}
+		const responding = wf.type === 'priority' && mine && idx !== st.active;
+		const confirmHint = wf.type === 'priority' && mine && selHand != null;
+		return '<div class="handzone' + (mine && wf.type !== 'gameOver' ? ' mine' : '') + '"><h3>' + esc(p.name) + ' 的手牌（' + p.hand.length + '）' +
+			(responding ? ' · 响应窗口' : '') + (confirmHint ? ' · 再点一次确认，点其他牌换选' : '') + '</h3>' +
+			'<div class="hand">' + (cards || '<span class="counts">无手牌</span>') + '</div></div>';
 	}
 	function helpHtml() {
 		const wf = st.waitingFor;
@@ -295,24 +324,6 @@
 			if (snap.over && !prevSnap.over) MD.sound.win();
 		}
 		prevSnap = snap;
-		const showPlayer = wf.player !== undefined ? wf.player : st.active;
-		const sp = st.players[showPlayer];
-		// 手牌可点性
-		let handClickable = false, selectedUids = [];
-		if (wf.type === 'priority') { handClickable = true; if (selHand != null) selectedUids = [selHand]; }
-		if (wf.type === 'discard') { handClickable = true; selectedUids = wf.selected; }
-		if (wf.type === 'bottom') { handClickable = true; selectedUids = wf.selected; }
-		let hand = '';
-		for (const card of sp.hand) {
-			let clickable = handClickable;
-			if (wf.type === 'priority') {
-				const d = MD.def(card.defId);
-				clickable = d.type === 'land'
-					? (MD.sorcerySpeed(st, showPlayer) && !sp.landPlayed)
-					: MD.canCast(st, showPlayer, card);
-			}
-			hand += handCardHtml(card, clickable, selectedUids.includes(card.uid), wf.type === 'priority' && !clickable);
-		}
 		const cur = MD.STEPS.indexOf(MD.step(st));
 		const steps = MD.STEPS.map((s, i) =>
 			'<span class="' + (s === MD.step(st) ? 'on' : (cur >= 0 && i < cur ? 'done' : '')) + '">' + MD.STEP_NAMES[s] + '</span>').join('');
@@ -328,22 +339,35 @@
 			'<button class="ghost soundbtn' + (MD.sound.on ? '' : ' off') + '" data-act="sound">' + (MD.sound.on ? '♪ 音效开' : '♪ 音效关') + '</button>' +
 			'<button class="ghost" data-act="newgame">新对局</button></div>' +
 			overBanner +
-			(wf.type !== 'gameOver' ? actionBarHtml() : '') +
-			'<div class="main"><div>' +
+			'<div class="main"><div class="board">' +
 			playerPanelHtml(1) +
+			handHtml(1) +
 			bfZonesHtml(1) +
+			'<div class="vs-divider"><span>⚔</span></div>' +
 			bfZonesHtml(0) +
+			handHtml(0) +
 			playerPanelHtml(0) +
-			'<div class="handzone"><h3>' + esc(sp.name) + ' 的手牌（' + sp.hand.length + '）' +
-			(wf.type === 'priority' && showPlayer !== st.active ? ' · 响应窗口' : '') +
-			(wf.type === 'priority' && selHand != null ? ' · 再点一次确认，点其他牌换选' : '') + '</h3>' +
-			'<div class="hand">' + (hand || '<span class="counts">无手牌</span>') + '</div></div>' +
 			'</div><div class="side">' + stackHtml() + helpHtml() +
 			'<div class="panel"><h3>对局日志</h3><div class="log" id="log">' +
 			st.log.map(l => '<div>' + esc(l) + '</div>').join('') + '</div></div>' +
 			'</div></div>';
 		const logEl = document.getElementById('log');
 		if (logEl) logEl.scrollTop = logEl.scrollHeight;
+		// 步骤条窄屏横向滚动时，把当前步骤滚到可见处
+		const stepsEl = app.querySelector('.steps');
+		const onStep = stepsEl && stepsEl.querySelector('.on');
+		if (stepsEl && onStep)
+			stepsEl.scrollLeft = Math.max(0, onStep.offsetLeft - (stepsEl.clientWidth - onStep.offsetWidth) / 2);
+		// 双方手牌常显、页面较长：决策权易手时把该方手牌区滚到视野中央
+		if (wf.type !== 'gameOver' && wf.player !== prevFocus) {
+			prevFocus = wf.player;
+			const zones = app.querySelectorAll('.handzone');
+			const target = zones[wf.player === 1 ? 0 : 1];
+			if (target && target.scrollIntoView) {
+				const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+				target.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+			}
+		}
 	}
 
 	// ---- 交互路由 ----
@@ -451,6 +475,7 @@
 		selBlocker = null;
 		selHand = null;
 		prevSnap = null;
+		prevFocus = null;
 		MD.sound.shuffle();
 		render();
 	}

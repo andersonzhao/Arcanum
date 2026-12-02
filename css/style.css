@@ -102,17 +102,25 @@ button:disabled { opacity: .4; cursor: not-allowed; transform: none; }
 .soundbtn.off { color: #7a6f96; border-color: #3a2f55; text-decoration: line-through; }
 
 /* ---- 主布局 ---- */
-.main { display: grid; grid-template-columns: 1fr 310px; gap: 14px; margin-top: 12px; }
-@media (max-width: 940px) { .main { grid-template-columns: 1fr; } }
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 14px; margin-top: 12px; }
+.board { min-width: 0; }
+@media (max-width: 940px) { .main { grid-template-columns: minmax(0, 1fr); } .side { position: static; } }
 
 /* ---- 玩家面板 ---- */
 .ppanel {
-	display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+	display: flex; flex-direction: column; align-items: stretch; gap: 8px;
 	background: linear-gradient(180deg, #221c38, #181428);
 	border: 1px solid #3a2f55; border-radius: 10px;
 	padding: 9px 14px; margin: 8px 0;
 	box-shadow: inset 0 0 0 1px #c9a22722, inset 0 1px 0 #ffffff10, 0 3px 12px #00000077;
 }
+.pinfo { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.pactions {
+	display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+	border-top: 1px solid #c9a22733; padding-top: 8px;
+}
+.pactions .ahint { font-size: 12px; color: #e9dfc6; letter-spacing: 1px; flex: 1; padding: 0 4px; }
+.pactions button { padding: 6px 16px; font-size: 12px; }
 .ppanel.active { border-color: #c9a227aa; box-shadow: inset 0 0 0 1px #c9a22755, 0 0 16px #c9a22722; }
 .ppanel.targetable { cursor: pointer; outline: 2px dashed #d4482e; outline-offset: 2px; }
 .pname { font-weight: bold; font-size: 15px; letter-spacing: 2px; color: #f0e8d0; }
@@ -139,7 +147,7 @@ button:disabled { opacity: .4; cursor: not-allowed; transform: none; }
 }
 .zone-label::before, .zone-label::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, #c9a22744, transparent); }
 .battlefield {
-	min-height: 128px; display: flex; flex-wrap: wrap; gap: 10px; padding: 12px;
+	min-height: 108px; display: flex; flex-wrap: wrap; gap: 10px; padding: 12px;
 	background: radial-gradient(ellipse at 50% 0%, #1e1a30b0, #14101f66 75%);
 	border: 1px solid #3a2f5588; border-radius: 12px;
 	box-shadow: inset 0 0 34px #00000099;
@@ -255,15 +263,25 @@ button:disabled { opacity: .4; cursor: not-allowed; transform: none; }
 	border: 1px solid #3a2f55; border-radius: 12px; padding: 12px;
 	box-shadow: inset 0 0 0 1px #c9a22722, inset 0 0 40px #00000088;
 }
-.handzone h3 { font-size: 13px; color: #e8c86a; letter-spacing: 3px; margin-bottom: 10px; }
-.hand { display: flex; flex-wrap: wrap; gap: 9px; padding: 4px 2px 8px; }
+.handzone.mine { border-color: #c9a22788; box-shadow: inset 0 0 0 1px #c9a22744, inset 0 0 40px #00000088, 0 0 16px #c9a22722; }
+.vs-divider { display: flex; align-items: center; gap: 12px; margin: 10px 2px; color: #c9a22799; }
+.vs-divider::before, .vs-divider::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, #c9a22755, transparent); }
+.vs-divider span { font-size: 15px; text-shadow: 0 0 10px #c9a22766; }
+.handzone h3 { font-size: 13px; color: #e8c86a; letter-spacing: 3px; margin-bottom: 4px; }
+/* 手牌单行横排：牌多时横向滚动（滚动条已用主题配色），不再折行撑高页面 */
+.hand {
+	display: flex; flex-wrap: nowrap; gap: 6px; padding: 16px 6px 12px;
+	overflow-x: auto; overflow-y: hidden;
+}
+.hand .card { flex: 0 0 auto; width: 120px; min-height: 176px; }
+.hand .card .art { height: 56px; }
 .hand .card:nth-child(odd) { transform: rotate(-1.1deg); }
 .hand .card:nth-child(even) { transform: rotate(1deg) translateY(2px); }
 .hand .card.playable:hover { transform: translateY(-10px) rotate(0deg) scale(1.05); }
 .hand .card.tapped { transform: rotate(90deg) scale(.84); }
 
-/* ---- 侧栏 ---- */
-.side { display: flex; flex-direction: column; gap: 12px; }
+/* ---- 侧栏：滚动棋盘时保持可见 ---- */
+.side { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 10px; align-self: start; }
 .panel {
 	background: linear-gradient(180deg, #1e1830, #171426);
 	border: 1px solid #3a2f55; border-radius: 12px; padding: 12px;
@@ -281,22 +299,6 @@ button:disabled { opacity: .4; cursor: not-allowed; transform: none; }
 .log { max-height: 320px; overflow-y: auto; font-size: 11px; line-height: 1.65; color: #b8a8d8; padding-right: 4px; }
 .log div { border-bottom: 1px solid #2a234088; padding: 3px 0 3px 14px; position: relative; }
 .log div::before { content: "✦"; position: absolute; left: 0; top: 3px; color: #c9a22788; font-size: 9px; }
-
-/* ---- 行动条 ---- */
-.actionbar {
-	display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-	margin: 12px 0; padding: 12px 18px; border-radius: 10px; position: relative;
-	background: linear-gradient(90deg, #2a2340, #221c38 50%, #2a2340);
-	border: 1px solid #c9a22755;
-	box-shadow: inset 0 0 0 1px #00000066, inset 0 1px 0 #ffffff14, 0 3px 14px #00000088;
-}
-.actionbar::before, .actionbar::after {
-	content: "❖"; position: absolute; top: 50%; transform: translateY(-50%);
-	color: #c9a22799; font-size: 12px;
-}
-.actionbar::before { left: 5px; }
-.actionbar::after { right: 5px; }
-.actionbar .hint { font-size: 13px; color: #e9dfc6; flex: 1; letter-spacing: 1px; padding: 0 8px; }
 
 /* ---- 横幅 / 提示 ---- */
 .banner {
@@ -322,12 +324,20 @@ button:disabled { opacity: .4; cursor: not-allowed; transform: none; }
 #toast.show { opacity: 1; }
 
 @media (max-width: 640px) {
+	.topbar { gap: 8px; padding: 8px 2px 10px; }
 	.topbar h1 { font-size: 22px; letter-spacing: 6px; }
 	.brandsub { font-size: 9px; letter-spacing: 2px; }
+	.turninfo { font-size: 11px; padding: 4px 8px; }
+	.steps { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+	.steps span { flex: 0 0 auto; }
+	.spacer { display: none; }
 	.card { width: 112px; min-height: 168px; }
 	.card .art { height: 52px; }
+	.hand .card { width: 104px; min-height: 158px; }
+	.hand .card .art { height: 46px; }
+	.hand { gap: 6px; padding: 14px 6px 10px; }
 	.steps span { font-size: 9px; padding: 2px 5px; }
-	.actionbar .hint { font-size: 12px; }
+	.pactions .ahint { font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {
 	.embers i { animation: none; opacity: 0; }
