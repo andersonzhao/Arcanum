@@ -6,6 +6,24 @@
 > 正式名 **ARCANUM · 空想对决**（Phantasm Duel）；GitHub 仓库与本地文件夹同名 `Arcanum`，
 > 代码中的全局命名空间为 `ARC`。
 
+## English
+
+**ARCANUM · Phantasm Duel** is an open-source collectible card game prototype that runs
+entirely in the browser — no build step, no dependencies, no server.
+
+- **Play**: open `index.html`. Local two-player hotseat only (both players share one device);
+  an AI opponent and online play are on the roadmap, not implemented yet.
+- **Test**: open `tests.html` — 35 white-box engine tests, executed in the browser.
+- **Rules**: a deliberately reduced subset — the real stack with response windows, the 12-step
+  turn, 8 keywords (flying, reach, defender, haste, vigilance, trample, lifelink, deathtouch),
+  London mulligan and state-based actions. Planeswalkers, triggered abilities and the layer
+  system are out of scope. See [docs/rules.md](docs/rules.md).
+- **Architecture**: the rules engine (`js/engine/`) never touches the DOM and is tested
+  independently of the UI (`js/ui/`) — a layering idea borrowed from XMage.
+- **IP**: mechanics only. No Wizards of the Coast trademarks, card names, rules text, artwork
+  or mana symbols; all 47 cards are original.
+- **License**: MIT. AI assistance was used and is disclosed in the section below.
+
 ## 运行
 
 无需构建、无需依赖、无需服务器：
