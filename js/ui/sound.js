@@ -1,7 +1,7 @@
 /* 音效层：WebAudio 合成，无外部资源。每个音效对应一个可见事件。 */
 (function () {
 	'use strict';
-	const MD = window.MD;
+	const ARC = window.ARC;
 	let ctx = null;
 	let on = true;
 	try { on = localStorage.getItem('md_sound') !== 'off'; } catch (e) { /* file:// 隐私模式等 */ }
@@ -43,7 +43,7 @@
 		src.start(t);
 	}
 
-	MD.sound = {
+	ARC.sound = {
 		get on() { return on; },
 		toggle() {
 			on = !on;

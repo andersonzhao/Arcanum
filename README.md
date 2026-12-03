@@ -3,7 +3,8 @@
 一个开源的集换式卡牌对战游戏网页原型，玩法机制致敬《万智牌》（Magic: The Gathering），
 但**全部卡牌、名称、美术均为原创**，与威世智（Wizards of the Coast）无任何关联。
 
-> 正式名 **ARCANUM · 空想对决**（Phantasm Duel）；仓库与文件夹沿用工作名 `mana-duel`。
+> 正式名 **ARCANUM · 空想对决**（Phantasm Duel）；GitHub 仓库与本地文件夹同名 `Arcanum`，
+> 代码中的全局命名空间为 `ARC`。
 
 ## 运行
 

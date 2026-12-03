@@ -4,8 +4,8 @@
  *       tapMana{色:量}, artifact:true（神器生物）, text（规则叙述） */
 (function () {
 	'use strict';
-	const MD = window.MD;
-	const C = MD.registerCard;
+	const ARC = window.ARC;
+	const C = ARC.registerCard;
 
 	// ---- 基本地 ----
 	C({ id: 'plains', name: '平原', colors: ['W'], type: 'land', tapMana: { W: 1 }, text: '横置：产 1 点白法力。' });
@@ -74,7 +74,7 @@
 		for (const [id, n] of pairs) for (let i = 0; i < n; i++) out.push(id);
 		return out;
 	}
-	MD.DECKS = {
+	ARC.DECKS = {
 		RG: {
 			name: '野性怒火（红绿）',
 			cards: build([

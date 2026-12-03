@@ -1,7 +1,7 @@
 /* UI 层：只读引擎状态并渲染，所有交互转发给引擎 API。不含任何规则逻辑。 */
 (function () {
 	'use strict';
-	const MD = window.MD;
+	const ARC = window.ARC;
 	let st = null;
 	let selBlocker = null;
 	let selHand = null;
@@ -33,7 +33,7 @@
 		return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 	}
 	function act(result) {
-		if (result && result.ok === false && result.error) { toast(result.error); MD.sound.error(); }
+		if (result && result.ok === false && result.error) { toast(result.error); ARC.sound.error(); }
 		selBlocker = null;
 		selHand = null;
 		render();
@@ -80,9 +80,9 @@
 			'</svg>';
 	}
 	function costHtml(cost) {
-		const c = MD.normCost(cost);
+		const c = ARC.normCost(cost);
 		let s = c.g ? '<span class="pip pip-g">' + c.g + '</span>' : '';
-		for (const col of MD.COLORS)
+		for (const col of ARC.COLORS)
 			for (let i = 0; i < c[col]; i++) s += '<span class="pip pip-' + col + '">' + col + '</span>';
 		return s || '<span class="pip pip-g">0</span>';
 	}
@@ -93,18 +93,18 @@
 		return 'c' + d.colors[0];
 	}
 	function kwText(perm) {
-		const d = MD.permDef(perm);
+		const d = ARC.permDef(perm);
 		const kws = (d.keywords || []).slice();
 		for (const x of perm.pumps) for (const k of (x.kw || [])) if (!kws.includes(k)) kws.push(k);
-		return kws.map(k => MD.KEYWORDS[k]).join('·');
+		return kws.map(k => ARC.KEYWORDS[k]).join('·');
 	}
 	function cardInner(d, perm) {
 		let pt = '';
 		if (d.type === 'creature') {
 			let p = d.power, t = d.toughness, cls = '', mark = '';
 			if (perm) {
-				p = MD.effPower(st, perm);
-				const tough = MD.effToughness(st, perm);
+				p = ARC.effPower(st, perm);
+				const tough = ARC.effToughness(st, perm);
 				// 伤害直接扣在右下角 x/y 的 y 上（万智牌式标记），清理步骤回满
 				t = Math.max(0, tough - perm.damage);
 				cls = perm.damage > 0 ? 'pt-hurt'
@@ -119,7 +119,7 @@
 			}
 			pt = '<div class="cpt ' + cls + '"><span class="cp">' + p + '</span><span class="pslash">/</span><span class="ct">' + t + '</span>' + mark + '</div>';
 		}
-		const kw = perm ? kwText(perm) : (d.keywords || []).map(k => MD.KEYWORDS[k]).join('·');
+		const kw = perm ? kwText(perm) : (d.keywords || []).map(k => ARC.KEYWORDS[k]).join('·');
 		return '<div class="crown"><span class="cname">' + esc(d.name) + '</span>' +
 			(d.type !== 'land' ? '<span class="ccost">' + costHtml(d.cost) + '</span>' : '') + '</div>' +
 			'<div class="art">' + sigilSvg(d) + '</div>' +
@@ -131,12 +131,12 @@
 		return { land: '地', creature: '生物', instant: '瞬间', sorcery: '法术', enchantment: '结界', artifact: '神器' }[d.type] || d.type;
 	}
 	function handCardHtml(card, clickable, selected, dim) {
-		const d = MD.def(card.defId);
+		const d = ARC.def(card.defId);
 		const cls = ['card', colorClass(d), clickable ? 'playable' : '', selected ? 'selected' : '', dim ? 'dim' : ''].join(' ');
 		return '<div class="' + cls + '" data-act="hand" data-uid="' + card.uid + '">' + cardInner(d, null) + '</div>';
 	}
 	function permHtml(perm) {
-		const d = MD.permDef(perm);
+		const d = ARC.permDef(perm);
 		const wf = st.waitingFor;
 		let cls = ['card', colorClass(d)];
 		let clickable = false;
@@ -152,8 +152,8 @@
 		if (wf.type === 'blockers') clickable = true;
 		if (wf.type === 'target') {
 			const pc = st.pendingCast;
-			const pd = MD.def(st.players[pc.player].hand.find(c => c.uid === pc.cardUid).defId);
-			if (MD.legalTargets(st, pc.player, pd).perms.includes(perm.uid)) { cls.push('targetable'); clickable = true; }
+			const pd = ARC.def(st.players[pc.player].hand.find(c => c.uid === pc.cardUid).defId);
+			if (ARC.legalTargets(st, pc.player, pd).perms.includes(perm.uid)) { cls.push('targetable'); clickable = true; }
 		}
 		if (selBlocker === perm.uid) cls.push('selected');
 		if (perm.damage > 0 && d.type === 'creature') cls.push('hurt');
@@ -161,12 +161,12 @@
 		let badges = '';
 		const blockers = st.blocks[perm.uid];
 		if (blockers && blockers.length) {
-			const names = blockers.map(u => { const f = MD.findPerm(st, u); return f ? MD.permDef(f.perm).name : '?'; });
+			const names = blockers.map(u => { const f = ARC.findPerm(st, u); return f ? ARC.permDef(f.perm).name : '?'; });
 			badges += '<div class="blockbadge">被挡：' + esc(names.join(',')) + '</div>';
 		}
 		for (const a in st.blocks) if (st.blocks[a].includes(perm.uid)) {
-			const f = MD.findPerm(st, Number(a));
-			badges += '<div class="blockbadge">挡→ ' + esc(f ? MD.permDef(f.perm).name : '?') + '</div>';
+			const f = ARC.findPerm(st, Number(a));
+			badges += '<div class="blockbadge">挡→ ' + esc(f ? ARC.permDef(f.perm).name : '?') + '</div>';
 		}
 		return '<div class="' + cls.join(' ') + '" data-act="perm" data-uid="' + perm.uid + '">' +
 			cardInner(d, perm) + badges + '</div>';
@@ -177,14 +177,14 @@
 		let targetable = false;
 		if (wf.type === 'target') {
 			const pc = st.pendingCast;
-			const pd = MD.def(st.players[pc.player].hand.find(c => c.uid === pc.cardUid).defId);
-			targetable = MD.legalTargets(st, pc.player, pd).players.includes(idx);
+			const pd = ARC.def(st.players[pc.player].hand.find(c => c.uid === pc.cardUid).defId);
+			targetable = ARC.legalTargets(st, pc.player, pd).players.includes(idx);
 		}
 		const cls = ['ppanel', idx === st.active ? 'active' : '', targetable ? 'targetable' : ''].join(' ');
 		const hasPriority = wf.player === idx && wf.type !== 'gameOver';
 		let mana = '';
 		for (const c of ['W', 'U', 'B', 'R', 'G', 'C'])
-			mana += '<span class="mchip ' + (p.mana[c] > 0 ? 'has' : '') + '">' + MD.COLOR_ICONS[c] + p.mana[c] + '</span>';
+			mana += '<span class="mchip ' + (p.mana[c] > 0 ? 'has' : '') + '">' + ARC.COLOR_ICONS[c] + p.mana[c] + '</span>';
 		return '<div class="' + cls + '" data-act="player" data-idx="' + idx + '">' +
 			'<div class="pinfo">' +
 			'<span class="pname">' + esc(p.name) + (idx === st.active ? ' ❖' : '') + '</span>' +
@@ -200,19 +200,19 @@
 		let lt = null;
 		if (wf.type === 'target') {
 			const pc = st.pendingCast;
-			const pd = MD.def(st.players[pc.player].hand.find(c => c.uid === pc.cardUid).defId);
-			lt = MD.legalTargets(st, pc.player, pd);
+			const pd = ARC.def(st.players[pc.player].hand.find(c => c.uid === pc.cardUid).defId);
+			lt = ARC.legalTargets(st, pc.player, pd);
 		}
 		let items = '';
 		for (let i = st.stack.length - 1; i >= 0; i--) {
 			const it = st.stack[i];
-			const d = MD.def(it.defId);
+			const d = ARC.def(it.defId);
 			const tgt = it.targets[0];
 			let tdesc = '';
 			if (tgt) {
 				if (tgt.kind === 'player') tdesc = ' → ' + st.players[tgt.player].name;
-				else if (tgt.kind === 'perm') { const f = MD.findPerm(st, tgt.uid); tdesc = ' → ' + (f ? MD.permDef(f.perm).name : '(已离场)'); }
-				else if (tgt.kind === 'spell') { const s = st.stack.find(x => x.uid === tgt.uid); tdesc = ' → ' + (s ? MD.def(s.defId).name : '(已离场)'); }
+				else if (tgt.kind === 'perm') { const f = ARC.findPerm(st, tgt.uid); tdesc = ' → ' + (f ? ARC.permDef(f.perm).name : '(已离场)'); }
+				else if (tgt.kind === 'spell') { const s = st.stack.find(x => x.uid === tgt.uid); tdesc = ' → ' + (s ? ARC.def(s.defId).name : '(已离场)'); }
 			}
 			const targetable = lt && lt.spells.includes(it.uid);
 			items += '<div class="stackitem ' + (targetable ? 'targetable' : '') + '" data-act="spell" data-uid="' + it.uid + '">' +
@@ -241,13 +241,13 @@
 			break;
 		case 'target': {
 			const pc = st.pendingCast;
-			const d = MD.def(st.players[pc.player].hand.find(c => c.uid === pc.cardUid).defId);
+			const d = ARC.def(st.players[pc.player].hand.find(c => c.uid === pc.cardUid).defId);
 			hint = '为【' + esc(d.name) + '】选择目标';
 			btns = '<button class="ghost" data-act="cancel-cast">取消施放</button>';
 			break;
 		}
 		case 'attackers': {
-			const legal = MD.legalAttackers(st);
+			const legal = ARC.legalAttackers(st);
 			const all = legal.length > 0 && legal.every(p => st.attackers.includes(p.uid));
 			if (!legal.length) {
 				hint = '没有可攻击的生物（横置/召唤失调/守军）';
@@ -261,7 +261,7 @@
 		}
 		case 'blockers': {
 			const n = Object.values(st.blocks).reduce((s, a) => s + a.length, 0);
-			const any = MD.anyLegalBlock(st);
+			const any = ARC.anyLegalBlock(st);
 			hint = any ? '已分配 ' + n + ' 个阻挡' : '没有能阻挡的生物（横置/飞行不可挡）';
 			btns = '<button data-act="confirm-block">' + (n ? '确认阻挡' : '放弃阻挡') + '</button>';
 			break;
@@ -290,8 +290,8 @@
 		for (const card of p.hand) {
 			let can = clickable;
 			if (mine && wf.type === 'priority') {
-				const d = MD.def(card.defId);
-				can = d.type === 'land' ? (MD.sorcerySpeed(st, idx) && !p.landPlayed) : MD.canCast(st, idx, card);
+				const d = ARC.def(card.defId);
+				can = d.type === 'land' ? (ARC.sorcerySpeed(st, idx) && !p.landPlayed) : ARC.canCast(st, idx, card);
 			}
 			cards += handCardHtml(card, can, selectedUids.includes(card.uid), mine && wf.type === 'priority' && !can);
 		}
@@ -338,12 +338,12 @@
 		default:
 			text = '对局结束。点右上「新对局」重开。';
 		}
-		return '<div class="panel help"><h3>✦ 指引 · ' + esc(MD.STEP_NAMES[MD.step(st)] || '调度') + '</h3><p>' + esc(text) + '</p></div>';
+		return '<div class="panel help"><h3>✦ 指引 · ' + esc(ARC.STEP_NAMES[ARC.step(st)] || '调度') + '</h3><p>' + esc(text) + '</p></div>';
 	}
 	function bfZonesHtml(idx) {
 		const bf = st.players[idx].battlefield;
-		const lands = bf.filter(p => MD.isLand(p));
-		const others = bf.filter(p => !MD.isLand(p));
+		const lands = bf.filter(p => ARC.isLand(p));
+		const others = bf.filter(p => !ARC.isLand(p));
 		return '<div class="bf-zone"><div class="zone-label">地脉</div>' +
 			'<div class="battlefield lands">' + (lands.map(permHtml).join('') || '<span class="zone-empty">无地</span>') + '</div></div>' +
 			'<div class="bf-zone"><div class="zone-label">生物 · 神器 · 结界</div>' +
@@ -408,7 +408,7 @@
 		for (const h of plan.hits) if (h.target) incoming[h.target] = (incoming[h.target] || 0) + h.amount;
 		for (const aUid of st.attackers) {
 			const ae = cardEl(aUid);
-			const fa = MD.findPerm(st, aUid);
+			const fa = ARC.findPerm(st, aUid);
 			if (!ae || !fa) continue;
 			parts.add(aUid);
 			const ac = centerOf(ae);
@@ -439,11 +439,11 @@
 		}
 		for (const c of app.querySelectorAll('.battlefield .card'))
 			if (!parts.has(Number(c.dataset.uid))) c.classList.add('fx-dim');
-		MD.sound.charge();
+		ARC.sound.charge();
 		// 对撞瞬间
 		fxLater(() => {
 			if (!st || st.waitingFor.type !== 'combatFx') return;
-			MD.sound.clash();
+			ARC.sound.clash();
 			let faceTotal = 0, anyLethal = false;
 			const faceHits = plan.hits.filter(h => h.kind === 'face' || h.kind === 'trample');
 			let faceN = 0;
@@ -475,17 +475,17 @@
 				}
 			}
 			for (const uid in incoming) {
-				const f = MD.findPerm(st, Number(uid));
+				const f = ARC.findPerm(st, Number(uid));
 				if (!f) continue;
 				const dt = plan.hits.some(h => h.target === Number(uid) && h.dt);
-				if (dt || incoming[uid] >= MD.effToughness(st, f.perm) - f.perm.damage) {
+				if (dt || incoming[uid] >= ARC.effToughness(st, f.perm) - f.perm.damage) {
 					anyLethal = true;
 					const e = cardEl(Number(uid));
 					if (e) e.classList.add('fx-lethal');
 				}
 			}
-			if (faceTotal > 0) MD.sound.damage();
-			if (anyLethal) fxLater(() => MD.sound.lethal(), 160);
+			if (faceTotal > 0) ARC.sound.damage();
+			if (anyLethal) fxLater(() => ARC.sound.lethal(), 160);
 			if (faceTotal >= 4 || anyLethal) {
 				app.classList.add('fx-shake');
 				fxLater(() => app.classList.remove('fx-shake'), 340);
@@ -506,7 +506,7 @@
 		if (!st || st.waitingFor.type !== 'combatFx') { clearFx(); return; }
 		const gy = st.players.map(p => p.graveyard.length);
 		clearFx();
-		act(MD.resolveCombatFx(st));
+		act(ARC.resolveCombatFx(st));
 		st.players.forEach((p, i) => {
 			if (p.graveyard.length > gy[i]) {
 				const el = app.querySelector('.ppanel[data-idx="' + i + '"] .counts');
@@ -530,14 +530,14 @@
 		};
 		if (prevSnap) {
 			// 战斗演出已经放过撞击声，落地那一帧不再重复
-			if (!prevSnap.fx && (snap.l0 < prevSnap.l0 || snap.l1 < prevSnap.l1 || snap.dmg > prevSnap.dmg)) MD.sound.damage();
-			if (snap.turn !== prevSnap.turn) MD.sound.turn();
-			if (snap.over && !prevSnap.over) MD.sound.win();
+			if (!prevSnap.fx && (snap.l0 < prevSnap.l0 || snap.l1 < prevSnap.l1 || snap.dmg > prevSnap.dmg)) ARC.sound.damage();
+			if (snap.turn !== prevSnap.turn) ARC.sound.turn();
+			if (snap.over && !prevSnap.over) ARC.sound.win();
 		}
 		prevSnap = snap;
-		const cur = MD.STEPS.indexOf(MD.step(st));
-		const steps = MD.STEPS.map((s, i) =>
-			'<span class="' + (s === MD.step(st) ? 'on' : (cur >= 0 && i < cur ? 'done' : '')) + '">' + MD.STEP_NAMES[s] + '</span>').join('');
+		const cur = ARC.STEPS.indexOf(ARC.step(st));
+		const steps = ARC.STEPS.map((s, i) =>
+			'<span class="' + (s === ARC.step(st) ? 'on' : (cur >= 0 && i < cur ? 'done' : '')) + '">' + ARC.STEP_NAMES[s] + '</span>').join('');
 		let overBanner = '';
 		if (st.over) {
 			const w = st.over.winner === 'draw' ? '平局' : st.players[st.over.winner].name + ' 获胜';
@@ -547,7 +547,7 @@
 			'<div class="topbar"><div class="brand"><h1>ARCANUM</h1><span class="brandsub">空想对决 · PHANTASM DUEL</span></div>' +
 			'<span class="turninfo">第 ' + st.turnNumber + ' 回合 · ' + esc(st.players[st.active].name) + ' 的回合</span>' +
 			'<div class="steps">' + steps + '</div><span class="spacer"></span>' +
-			'<button class="ghost soundbtn' + (MD.sound.on ? '' : ' off') + '" data-act="sound">' + (MD.sound.on ? '♪ 音效开' : '♪ 音效关') + '</button>' +
+			'<button class="ghost soundbtn' + (ARC.sound.on ? '' : ' off') + '" data-act="sound">' + (ARC.sound.on ? '♪ 音效开' : '♪ 音效关') + '</button>' +
 			'<button class="ghost" data-act="newgame">新对局</button></div>' +
 			overBanner +
 			'<div class="main"><div class="board">' +
@@ -600,38 +600,38 @@
 	// ---- 交互路由 ----
 	// 产费/撤销：本步骤产费横置的再点一次 = 撤销；否则尝试产费
 	function tapOrUndo(wf, uid) {
-		const f = MD.findPerm(st, uid);
+		const f = ARC.findPerm(st, uid);
 		if (f && f.perm.tapped && st.manaTaps.some(r => r.uid === uid && r.player === wf.player)) {
-			const r = MD.undoTap(st, wf.player, uid);
-			if (r.ok) MD.sound.mana();
+			const r = ARC.undoTap(st, wf.player, uid);
+			if (r.ok) ARC.sound.mana();
 			act(r);
 		} else {
-			const r = MD.tapForMana(st, wf.player, uid);
-			if (r.ok) MD.sound.mana();
+			const r = ARC.tapForMana(st, wf.player, uid);
+			if (r.ok) ARC.sound.mana();
 			act(r);
 		}
 	}
 	function onPermClick(uid) {
 		const wf = st.waitingFor;
-		const f = MD.findPerm(st, uid);
+		const f = ARC.findPerm(st, uid);
 		if (!f) return;
 		if (wf.type === 'target') {
-			act(MD.chooseTarget(st, { kind: 'perm', uid }));
+			act(ARC.chooseTarget(st, { kind: 'perm', uid }));
 		} else if (wf.type === 'attackers') {
-			if (MD.isLand(f.perm)) tapOrUndo(wf, uid);
-			else act(MD.toggleAttacker(st, uid));
+			if (ARC.isLand(f.perm)) tapOrUndo(wf, uid);
+			else act(ARC.toggleAttacker(st, uid));
 		} else if (wf.type === 'blockers') {
 			if (f.perm.controller === wf.player) {
-				if (MD.isLand(f.perm)) { tapOrUndo(wf, uid); return; }
+				if (ARC.isLand(f.perm)) { tapOrUndo(wf, uid); return; }
 				// 已分配过 → 再点取消；否则选为阻挡者
 				let assigned = false;
 				for (const a in st.blocks) if (st.blocks[a].includes(uid)) assigned = true;
-				if (assigned) { act(MD.assignBlock(st, uid, -1)); return; }
+				if (assigned) { act(ARC.assignBlock(st, uid, -1)); return; }
 				selBlocker = (selBlocker === uid) ? null : uid; render();
 			} else if (st.attackers.includes(uid)) {
 				if (selBlocker == null) { toast('先点选一个自己的阻挡者'); return; }
 				const b = selBlocker; selBlocker = null;
-				act(MD.assignBlock(st, b, uid));
+				act(ARC.assignBlock(st, b, uid));
 			}
 		} else if (wf.type === 'priority') {
 			tapOrUndo(wf, uid);
@@ -642,30 +642,30 @@
 		if (wf.type === 'priority') {
 			const card = st.players[wf.player].hand.find(c => c.uid === uid);
 			if (!card) return;
-			const d = MD.def(card.defId);
+			const d = ARC.def(card.defId);
 			if (d.type === 'land') {
 				// 两段式：先点选，再点确认下地
-				if (selHand === uid) { selHand = null; act(MD.playLand(st, wf.player, uid)); }
+				if (selHand === uid) { selHand = null; act(ARC.playLand(st, wf.player, uid)); }
 				else { selHand = uid; render(); }
-			} else if (MD.targetSpec(d) !== 'none') {
+			} else if (ARC.targetSpec(d) !== 'none') {
 				// 需要目标：进入目标选择（本身可取消）
 				selHand = null;
-				const r = MD.startCast(st, wf.player, uid);
-				if (r.ok) MD.sound.cast();
+				const r = ARC.startCast(st, wf.player, uid);
+				if (r.ok) ARC.sound.cast();
 				act(r);
 			} else {
 				// 无目标咒语：先点选，再点确认施放
 				if (selHand === uid) {
 					selHand = null;
-					const r = MD.startCast(st, wf.player, uid);
-					if (r.ok) MD.sound.cast();
+					const r = ARC.startCast(st, wf.player, uid);
+					if (r.ok) ARC.sound.cast();
 					act(r);
 				} else { selHand = uid; render(); }
 			}
 		} else if (wf.type === 'discard') {
-			act(MD.toggleDiscard(st, uid));
+			act(ARC.toggleDiscard(st, uid));
 		} else if (wf.type === 'bottom') {
-			act(MD.toggleBottom(st, uid));
+			act(ARC.toggleBottom(st, uid));
 		}
 	}
 
@@ -679,28 +679,28 @@
 		case 'hand': onHandClick(uid); break;
 		case 'perm': onPermClick(uid); break;
 		case 'player':
-			if (wf.type === 'target') act(MD.chooseTarget(st, { kind: 'player', player: Number(el.dataset.idx) }));
+			if (wf.type === 'target') act(ARC.chooseTarget(st, { kind: 'player', player: Number(el.dataset.idx) }));
 			break;
 		case 'spell':
-			if (wf.type === 'target') act(MD.chooseTarget(st, { kind: 'spell', uid }));
+			if (wf.type === 'target') act(ARC.chooseTarget(st, { kind: 'spell', uid }));
 			break;
-		case 'pass': act(MD.passPriority(st, wf.player)); break;
-		case 'attack-all': act(MD.attackAll(st)); break;
-		case 'confirm-attack': act(MD.confirmAttackers(st)); break;
-		case 'confirm-block': act(MD.confirmBlockers(st)); break;
+		case 'pass': act(ARC.passPriority(st, wf.player)); break;
+		case 'attack-all': act(ARC.attackAll(st)); break;
+		case 'confirm-attack': act(ARC.confirmAttackers(st)); break;
+		case 'confirm-block': act(ARC.confirmBlockers(st)); break;
 		case 'skip-fx': finishFx(); break;
-		case 'keep': act(MD.mulliganDecision(st, true)); break;
-		case 'mull': act(MD.mulliganDecision(st, false)); break;
-		case 'confirm-bottom': act(MD.confirmBottom(st)); break;
-		case 'confirm-discard': act(MD.confirmDiscard(st)); break;
-		case 'cancel-cast': act(MD.cancelCast(st)); break;
+		case 'keep': act(ARC.mulliganDecision(st, true)); break;
+		case 'mull': act(ARC.mulliganDecision(st, false)); break;
+		case 'confirm-bottom': act(ARC.confirmBottom(st)); break;
+		case 'confirm-discard': act(ARC.confirmDiscard(st)); break;
+		case 'cancel-cast': act(ARC.cancelCast(st)); break;
 		case 'sound': {
-			MD.sound.toggle();
+			ARC.sound.toggle();
 			// 演出中不能整体重渲染（会清掉对撞动画的类），只就地更新按钮
 			const sb = app.querySelector('.soundbtn');
 			if (fxRunning && sb) {
-				sb.textContent = MD.sound.on ? '♪ 音效开' : '♪ 音效关';
-				sb.classList.toggle('off', !MD.sound.on);
+				sb.textContent = ARC.sound.on ? '♪ 音效开' : '♪ 音效关';
+				sb.classList.toggle('off', !ARC.sound.on);
 			} else render();
 			break;
 		}
@@ -710,13 +710,13 @@
 
 	function newGame() {
 		clearFx();
-		st = MD.newGame(MD.DECKS.RG.cards, MD.DECKS.WU.cards, '玩家一·红绿', '玩家二·白蓝');
+		st = ARC.newGame(ARC.DECKS.RG.cards, ARC.DECKS.WU.cards, '玩家一·红绿', '玩家二·白蓝');
 		st.fxMode = true; // UI 在战斗伤害步骤暂停，先播对撞演出再落地伤害
 		selBlocker = null;
 		selHand = null;
 		prevSnap = null;
 		prevFocus = null;
-		MD.sound.shuffle();
+		ARC.sound.shuffle();
 		render();
 	}
 	newGame();
