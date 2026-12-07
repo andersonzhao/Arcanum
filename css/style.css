@@ -557,3 +557,45 @@ a.ghost:hover, .filebtn:hover { border-color: #e8c86a; }
 .srow button { font-size: 10.5px; padding: 4px 8px; letter-spacing: 1px; }
 button.danger { color: #e5533d; border-color: #d4482e66; }
 button.danger:hover { border-color: #d4482e; }
+/* ================= 人机对战：开局设置面板 + 对手扣置手牌 ================= */
+.setup-mask {
+	position: fixed; inset: 0; z-index: 95; display: flex; align-items: center; justify-content: center;
+	background: #06050cd9; backdrop-filter: blur(3px); padding: 18px; overflow: auto;
+}
+.setup {
+	width: min(720px, 100%); border-radius: 14px; padding: 20px 22px 18px;
+	background: linear-gradient(180deg, #1d1832, #100d1e);
+	border: 2px solid #c9a22766; box-shadow: 0 20px 60px #000000cc, inset 0 1px 0 #ffffff14;
+}
+.sbrand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.sbrand h2 { font-size: 26px; letter-spacing: 8px; color: #e8c86a; text-shadow: 0 0 18px #e8c86a55; }
+.sbrand span { font-size: 11px; letter-spacing: 3px; color: #8f86a8; }
+.sgrp { margin: 14px 0; }
+.sgrp h3 { font-size: 12.5px; color: #e8c86a; letter-spacing: 3px; margin-bottom: 7px; }
+.scols { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 6px 18px; }
+.chiprow { display: flex; gap: 7px; flex-wrap: wrap; }
+.setup select {
+	width: 100%; padding: 7px 9px; font-size: 12px; color: #e9dfc6; border-radius: 7px;
+	background: #0f0c1c; border: 1px solid #c9a22744; font-family: inherit;
+}
+.setup select option, .setup select optgroup { background: #0f0c1c; color: #e9dfc6; }
+.setup .sstat { font-size: 11px; margin-top: 5px; color: #8f86a8; }
+.setup .sstat.ok { color: #7de57d; }
+.setup .sstat.bad { color: #e5533d; }
+.snote { font-size: 11px; line-height: 1.6; color: #8f86a8; margin-top: 6px; }
+.setup .sbtns { margin-top: 16px; }
+.setup .sbtns button, .setup .sbtns a { font-size: 12.5px; padding: 8px 16px; }
+/* 对手手牌扣置：只露数量，不露内容 */
+.card.back { border-color: #4a3f6a; cursor: default; animation: none; }
+.card.back .art { height: auto; flex: 1; display: flex; align-items: center; justify-content: center; }
+.card.back .backglyph { font-size: 34px; color: #c9a22766; text-shadow: 0 0 14px #c9a22733; }
+.card.back::after {
+	content: ""; position: absolute; inset: 9px; border-radius: 7px; pointer-events: none;
+	border: 1px dashed #c9a22733;
+	background: repeating-linear-gradient(135deg, transparent 0 9px, #ffffff07 9px 10px);
+}
+.pactions .ahint.thinking { color: #b9a8e8; animation: glowText 1.5s ease-in-out infinite; }
+@keyframes glowText {
+	0%, 100% { opacity: .55; }
+	50% { opacity: 1; text-shadow: 0 0 12px #a06ad888; }
+}

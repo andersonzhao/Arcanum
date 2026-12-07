@@ -10,6 +10,13 @@
 	const app = document.getElementById('app');
 	const toastEl = document.getElementById('toast');
 	let toastTimer = null;
+	// 对战模式：'ai' = 人机（二号位由 js/ai/ai.js 决策），'human' = 双人同屏
+	let mode = 'ai';
+	const AI_SEAT = 1;
+	let aiTimer = null, aiBusy = false, aiKey = '', aiStall = 0;
+	// 开局设置面板（模式 + 双方牌库），牌库数据来自 js/data/cards.js 与 js/ui/deckstore.js
+	let setupEl = null;
+	const picks = { 0: 'RG', 1: 'WU' };
 	// 战斗演出层：浮空伤害数字、冲击波、火花（脱离 #app，重渲染不会打断动画）
 	const fxLayer = document.createElement('div');
 	fxLayer.id = 'fxlayer';
@@ -178,6 +185,9 @@
 	function panelActionsHtml(idx) {
 		const wf = st.waitingFor;
 		if (wf.player !== idx || wf.type === 'gameOver') return '';
+		// 人机模式：行动按钮由 AI 自己按，这里只给个状态提示
+		if (seatIsAi(idx))
+			return '<div class="pactions"><span class="ahint thinking">' + (aiBusy ? '✦ 思考中…' : '✦ 对手行动') + '</span></div>';
 		let hint = '', btns = '';
 		switch (wf.type) {
 		case 'mulligan':
@@ -234,6 +244,12 @@
 		const p = st.players[idx];
 		const wf = st.waitingFor;
 		const mine = wf.player === idx;
+		// 人机模式：对手手牌扣置（它打了什么，看堆叠和日志）
+		if (seatIsAi(idx)) {
+			const back = p.hand.map(() => '<div class="card back"><div class="art"><span class="backglyph">✦</span></div></div>').join('');
+			return '<div class="handzone"><h3>' + esc(p.name) + ' 的手牌（' + p.hand.length + '）</h3>' +
+				'<div class="hand">' + (back || '<span class="counts">无手牌</span>') + '</div></div>';
+		}
 		let clickable = false, selectedUids = [];
 		if (mine && wf.type === 'priority') { clickable = true; if (selHand != null) selectedUids = [selHand]; }
 		if (mine && wf.type === 'discard') { clickable = true; selectedUids = wf.selected; }
@@ -256,7 +272,10 @@
 	function helpHtml() {
 		const wf = st.waitingFor;
 		let text;
-		switch (wf.type) {
+		if (seatIsAi(wf.player) && !st.over)
+			text = '对手（' + ARC.ai.label + '）正在行动。它是启发式打分决策，不是搜索树：会先下地、按法力凑得出就出牌、' +
+				'值得的咒语才反击、攻击前掂量要不要白送、不挡就要死才阻挡。具体想法记在右侧日志里。';
+		else switch (wf.type) {
 		case 'mulligan':
 			text = '伦敦调度：每次调度重抽 7 张，之后需将调度次数张牌置于牌库底。双方保留后开局。';
 			break;
@@ -500,7 +519,7 @@
 			'<span class="turninfo">第 ' + st.turnNumber + ' 回合 · ' + esc(st.players[st.active].name) + ' 的回合</span>' +
 			'<div class="steps">' + steps + '</div><span class="spacer"></span>' +
 			'<button class="ghost soundbtn' + (ARC.sound.on ? '' : ' off') + '" data-act="sound">' + (ARC.sound.on ? '♪ 音效开' : '♪ 音效关') + '</button>' +
-			'<button class="ghost" data-act="newgame">新对局</button></div>' +
+			'<button class="ghost" data-act="newgame">新对局 · 换牌库</button></div>' +
 			overBanner +
 			'<div class="main"><div class="board">' +
 			playerPanelHtml(1) +
@@ -547,6 +566,7 @@
 				fxLater(start, 90);
 			}
 		}
+		aiPump(); // 对手窗口：渲染完再排队，避免与战斗演出抢帧
 	}
 
 	// ---- 交互路由 ----
@@ -627,6 +647,8 @@
 		const a = el.dataset.act;
 		const uid = Number(el.dataset.uid);
 		const wf = st.waitingFor;
+		// 人机模式：对手座位的一切决策由 AI 执行，人类点不动（只保留全局按钮）
+		if (seatIsAi(wf.player) && a !== 'newgame' && a !== 'sound' && a !== 'skip-fx') return;
 		switch (a) {
 		case 'hand': onHandClick(uid); break;
 		case 'perm': onPermClick(uid); break;
@@ -656,20 +678,136 @@
 			} else render();
 			break;
 		}
-		case 'newgame': newGame(); break;
+		case 'newgame': showSetup(); break;
 		}
 	});
 
-	function newGame() {
+	// ---- AI 对手驱动 ----
+	// 只在对手的决策窗口里代它走一步，其余时间照常等人；动作全部经由 ARC.ai → 引擎公开 API。
+	function seatIsAi(idx) { return mode === 'ai' && idx === AI_SEAT; }
+	function aiPump() {
+		if (!st || st.over || mode !== 'ai') { aiBusy = false; return; }
+		if (!ARC.ai.isWaitingFor(st, AI_SEAT)) { aiBusy = false; return; }
+		aiBusy = true;
+		clearTimeout(aiTimer);
+		aiTimer = setTimeout(aiTick, 620);
+	}
+	function aiTick() {
+		aiTimer = null;
+		if (!st || st.over || mode !== 'ai') { aiBusy = false; return; }
+		if (!ARC.ai.isWaitingFor(st, AI_SEAT)) { aiBusy = false; render(); return; }
+		const key = [st.turnNumber, st.stepIndex, st.waitingFor.type, st.waitingFor.player,
+		st.stack.length, st.attackers.length, Object.keys(st.blocks).length].join(':');
+		const what = ARC.ai.step(st);
+		if (what) ARC.log(st, '【' + st.players[AI_SEAT].name + '】' + what);
+		aiStall = key === aiKey ? aiStall + 1 : 0;
+		aiKey = key;
+		if (aiStall >= 5) { // 兜底：连续几步局面没变就强制让过，绝不让页面空转
+			aiStall = 0;
+			ARC.log(st, '【' + st.players[AI_SEAT].name + '】让过（无待办行动）');
+			if (!ARC.passPriority(st, AI_SEAT).ok) { render(); return; }
+		}
+		render(); // 末尾的 aiPump 会接着排下一步
+	}
+
+	// ---- 开局设置：对战模式 + 双方牌库 ----
+	// 牌库合法性由引擎判定（js/engine/deck.js），这里只展示，规则与牌库编辑器完全一致
+	function deckOf(key) {
+		if (ARC.DECKS[key]) return ARC.DECKS[key];
+		if (key.indexOf('store:') === 0) {
+			const d = ARC.deckStore.get(key.slice(6));
+			if (d) return { name: d.name, cards: d.cards };
+		}
+		return ARC.DECKS.RG; // 选中的自定义牌库被删掉了，退回预组
+	}
+	function opt(v, label, sel) {
+		return '<option value="' + esc(v) + '"' + (v === sel ? ' selected' : '') + '>' + esc(label) + '</option>';
+	}
+	function deckOptions(sel) {
+		let h = '';
+		for (const k in ARC.DECKS) h += opt(k, ARC.DECKS[k].name, sel);
+		const mine = ARC.deckStore.list();
+		if (mine.length) {
+			h += '<optgroup label="我保存的牌库">';
+			for (const d of mine) h += opt('store:' + d.name, d.name + '（' + d.cards.length + ' 张）', sel);
+			h += '</optgroup>';
+		}
+		return h;
+	}
+	function pickStatHtml(key) {
+		const r = ARC.validateDeck(deckOf(key).cards);
+		if (!r.ok) return '<div class="sstat bad">✕ ' + esc(r.errors[0]) + '</div>';
+		const warn = r.warnings.length ? ' · ' + esc(r.warnings[0]) : '';
+		return '<div class="sstat ok">✓ ' + r.stats.total + ' 张（' + r.stats.lands + ' 地 / ' +
+			r.stats.creatures + ' 生物）' + warn + '</div>';
+	}
+	function setupHtml() {
+		const note = mode === 'ai'
+			? '二号位由内置 AI「' + ARC.ai.label + '」自动行动，手牌扣置；它的每一步都写进对局日志。'
+			: '两人共用这台设备，双方手牌全程可见（原型演示用）。';
+		return '<div class="setup">' +
+			'<div class="sbrand"><h2>ARCANUM</h2><span>空想对决 · PHANTASM DUEL</span></div>' +
+			'<div class="sgrp"><h3>对战模式</h3><div class="chiprow">' +
+			'<button class="chip mode' + (mode === 'ai' ? ' on' : '') + '" data-mode="ai">人机对战</button>' +
+			'<button class="chip mode' + (mode === 'human' ? ' on' : '') + '" data-mode="human">双人同屏</button>' +
+			'</div><p class="snote">' + esc(note) + '</p></div>' +
+			'<div class="scols">' +
+			'<div class="sgrp"><h3>座位一 · ' + (mode === 'ai' ? '你' : '玩家一') + '</h3>' +
+			'<select data-pick="0">' + deckOptions(picks[0]) + '</select>' + pickStatHtml(picks[0]) + '</div>' +
+			'<div class="sgrp"><h3>座位二 · ' + (mode === 'ai' ? '对手（AI）' : '玩家二') + '</h3>' +
+			'<select data-pick="1">' + deckOptions(picks[1]) + '</select>' + pickStatHtml(picks[1]) + '</div>' +
+			'</div>' +
+			'<div class="sbtns"><button data-act="start-game">开始对局</button>' +
+			(st && !st.over ? '<button class="ghost" data-act="close-setup">取消，回到当前对局</button>' : '') +
+			'<a class="ghost" href="deck-editor.html">牌库编辑器 →</a></div>' +
+			'<p class="snote">构筑规则（60 张、同名 ≤4、基本地不限）由引擎侧 js/engine/deck.js 判定，' +
+			'所以「这里说合法」与「开局时引擎认账」是同一件事。</p></div>';
+	}
+	function renderSetup() { if (setupEl) setupEl.innerHTML = setupHtml(); }
+	function closeSetup() { if (setupEl) setupEl.style.display = 'none'; }
+	function showSetup() {
+		clearTimeout(aiTimer);
+		aiTimer = null;
+		aiBusy = false;
+		if (!setupEl) {
+			setupEl = document.createElement('div');
+			setupEl.className = 'setup-mask';
+			document.body.appendChild(setupEl);
+			setupEl.addEventListener('click', function (e) {
+				const b = e.target.closest('[data-mode],[data-act]');
+				if (!b) return;
+				if (b.dataset.mode) { mode = b.dataset.mode; renderSetup(); return; }
+				if (b.dataset.act === 'start-game') { if (startGame()) closeSetup(); }
+				else if (b.dataset.act === 'close-setup') closeSetup();
+			});
+			setupEl.addEventListener('change', function (e) {
+				const s = e.target.closest('select[data-pick]');
+				if (!s) return;
+				picks[Number(s.dataset.pick)] = s.value;
+				renderSetup();
+			});
+		}
+		setupEl.style.display = 'flex';
+		renderSetup();
+	}
+	function startGame() {
+		const d0 = deckOf(picks[0]), d1 = deckOf(picks[1]);
+		const v0 = ARC.validateDeck(d0.cards), v1 = ARC.validateDeck(d1.cards);
+		if (!v0.ok || !v1.ok) { toast('牌库不合法：' + (v0.errors[0] || v1.errors[0])); return false; }
 		clearFx();
-		st = ARC.newGame(ARC.DECKS.RG.cards, ARC.DECKS.WU.cards, '玩家一·红绿', '玩家二·白蓝');
+		st = ARC.newGame(d0.cards, d1.cards,
+			mode === 'ai' ? '你' : '玩家一',
+			mode === 'ai' ? ARC.ai.label : '玩家二');
 		st.fxMode = true; // UI 在战斗伤害步骤暂停，先播对撞演出再落地伤害
 		selBlocker = null;
 		selHand = null;
 		prevSnap = null;
 		prevFocus = null;
+		aiKey = '';
+		aiStall = 0;
 		ARC.sound.shuffle();
-		render();
+		render(); // 末尾的 aiPump 让对手接着行动（调度阶段就会轮到它）
+		return true;
 	}
-	newGame();
+	showSetup();
 })();
