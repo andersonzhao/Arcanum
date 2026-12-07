@@ -587,6 +587,91 @@
 			const half = ARC.autoFill(['w_angel'], { rand });
 			eq(half[0], 'w_angel', '已有的牌不能被丢掉');
 			eq(half.length, 60);
+		}],
+		// ---- AI 决策 ----
+		['AI 起手：只有地会调度，牌力正常就保留', () => {
+			const st = ARC.newGame(ARC.DECKS.RG.cards, ARC.DECKS.WU.cards);
+			st.players[0].hand = ['mountain', 'mountain', 'mountain', 'mountain', 'mountain', 'mountain', 'mountain'].map(ARC.makeCard);
+			assert(!ARC.ai.keepHand(st, 0), '7 张全地应重洗');
+			st.players[0].hand = ['mountain', 'forest', 'r_bolt', 'g_bear', 'g_beast', 'r_dragon', 'mountain'].map(ARC.makeCard);
+			assert(ARC.ai.keepHand(st, 0), '3 地 4 咒语应保留');
+			st.players[0].hand = ['r_bolt', 'g_bear', 'g_beast'].map(ARC.makeCard);
+			assert(!ARC.ai.keepHand(st, 0), '一张地都没有应重洗');
+		}],
+		['AI 有优先权：先下地，没事做才让过', () => {
+			const st = setup(); setStep(st, 'main1');
+			const idx = st.active;
+			st.players[idx].hand = [ARC.makeCard('mountain')];
+			eq(ARC.ai.step(st), '下地：山脉');
+			assert(st.players[idx].battlefield.some(p => p.defId === 'mountain'), '地要真的进场');
+			st.players[idx].hand = [];
+			eq(ARC.ai.step(st), '让过');
+		}],
+		['AI 会反击对手的大咒语，不浪费在小咒语上', () => {
+			const st = setup(); setStep(st, 'main1');
+			const idx = 1 - st.active; // 模拟响应窗口：非行动方拿到优先权
+			st.waitingFor = { type: 'priority', player: idx };
+			st.players[idx].battlefield.push(ARC.makePerm(ARC.makeCard('island'), idx));
+			st.players[idx].battlefield.push(ARC.makePerm(ARC.makeCard('island'), idx));
+			const serpent = ARC.makeCard('u_serpent');
+			st.stack.push({ uid: serpent.uid, defId: 'u_serpent', controller: st.active, targets: [] });
+			putHand(st, idx, 'u_counter');
+			ARC.ai.step(st);
+			const top = st.stack[st.stack.length - 1];
+			eq(top.defId, 'u_counter', '应把反击放上堆叠');
+			eq(top.targets[0].kind, 'spell');
+			eq(top.targets[0].uid, serpent.uid, '目标应是那条 6 费蛇');
+			// 换成 1 费小咒语：不值得交反击
+			st.stack.length = 0;
+			st.stack.push({ uid: 999, defId: 'w_heal', controller: st.active, targets: [] });
+			ARC.emptyMana(st.players[idx]);
+			st.players[idx].battlefield.forEach(p => { p.tapped = false; });
+			st.players[idx].hand = [ARC.makeCard('u_counter')];
+			ARC.ai.step(st);
+			assert(!st.stack.some(s => s.defId === 'u_counter'), '1 费咒语不该吃反击');
+		}],
+		['AI 攻击：对方空场就全上，明显白送就不打', () => {
+			const st = setup();
+			const idx = st.active;
+			putPerm(st, idx, 'g_bear');
+			putPerm(st, idx, 'g_beast');
+			attackMode(st);
+			eq(ARC.ai.step(st), '宣告 2 个攻击者');
+			passBoth(st);                    // → 阻挡步骤
+			ARC.confirmBlockers(st);         // 无人阻挡
+			passBoth(st);                    // → 先攻伤害（无人）→ 战斗伤害
+			eq(st.players[1 - idx].life, 14, '2/2 + 4/4 打脸共 6 点');
+			const st2 = setup();
+			putPerm(st2, st2.active, 'r_goblin');
+			putPerm(st2, 1 - st2.active, 'g_colossus');
+			attackMode(st2);
+			eq(ARC.ai.step(st2), '不攻击');
+			eq(st2.attackers.length, 0);
+		}],
+		['AI 阻挡：换得动才挡，白死不放手', () => {
+			const st = setup();
+			const me = 1 - st.active;
+			const angel = putPerm(st, st.active, 'w_angel');   // 4/4 飞行，大威胁
+			const pawn = putPerm(st, st.active, 'r_warrior');  // 2/1
+			const spider = putPerm(st, me, 'g_spider');        // 2/3 延势
+			const rat = putPerm(st, me, 'b_rat');              // 1/1 死触，挡不了飞行
+			st.attackers = [angel.uid, pawn.uid]; st.blocks = {};
+			st.waitingFor = { type: 'blockers', player: me };
+			eq(ARC.ai.step(st), '用 2 个生物阻挡');
+			assert(st.blocks[angel.uid].includes(spider.uid), '延势蜘蛛去挡天使');
+			assert(!st.blocks[angel.uid].includes(rat.uid), '1/1 死触挡不了飞行');
+			assert(st.blocks[pawn.uid].includes(rat.uid), '死触鼠换掉 2/1');
+		}],
+		['AI 自对弈：自动打完能分出胜负，且不会卡死', () => {
+			const st = ARC.newGame(ARC.DECKS.RG.cards.slice(), ARC.DECKS.WU.cards.slice());
+			let rounds = 0;
+			while (!st.over && rounds++ < 800) {
+				const acted = ARC.ai.run(st, null);
+				assert(acted.length > 0 || st.over,
+					'AI 卡在第 ' + st.turnNumber + ' 回合的 ' + st.waitingFor.type);
+			}
+			assert(st.over, '800 次行动内应结束，实际停在第 ' + st.turnNumber + ' 回合');
+			assert([0, 1, 'draw'].includes(st.over.winner), '胜负判定合法');
 		}]
 	];
 
