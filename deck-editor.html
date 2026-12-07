@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta name="theme-color" content="#0b0a14">
+	<title>ARCANUM · 牌库编辑器</title>
+	<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+	<div class="embers" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+	<div id="app"></div>
+	<!-- 只加载引擎的纯逻辑部分：构筑判定在 js/engine/deck.js，堆叠与回合状态机这里用不到 -->
+	<script src="js/engine/core.js"></script>
+	<script src="js/engine/rules.js"></script>
+	<script src="js/engine/deck.js"></script>
+	<script src="js/data/cards.js"></script>
+	<script src="js/ui/cardview.js"></script>
+	<script src="js/ui/deckstore.js"></script>
+	<script src="js/ui/deckeditor.js"></script>
+</body>
+</html>

@@ -1,18 +1,20 @@
 /* 自创卡牌数据（数据驱动）。全部为原创设计，不含任何万智牌真实卡名/卡面/规则文本。
  * 字段：id, name, colors, type, cost{g,W,U,B,R,G}, power/toughness, keywords[],
  *       effects[]（瞬间/法术）, etbEffects[]（进场触发）, static{p,t}（结界光环）,
- *       tapMana{色:量}, artifact:true（神器生物）, text（规则叙述） */
+ *       effects[]（瞬间/法术）, etbEffects[]（进场触发）, static{p,t}（结界光环）,
+ *       tapMana{色:量}, artifact:true（神器生物）, basic:true（基本地，组牌不受 4 张限制）,
+ *       text（规则叙述） */
 (function () {
 	'use strict';
 	const ARC = window.ARC;
 	const C = ARC.registerCard;
 
-	// ---- 基本地 ----
-	C({ id: 'plains', name: '平原', colors: ['W'], type: 'land', tapMana: { W: 1 }, text: '横置：产 1 点白法力。' });
-	C({ id: 'island', name: '海岛', colors: ['U'], type: 'land', tapMana: { U: 1 }, text: '横置：产 1 点蓝法力。' });
-	C({ id: 'swamp', name: '沼泽', colors: ['B'], type: 'land', tapMana: { B: 1 }, text: '横置：产 1 点黑法力。' });
-	C({ id: 'mountain', name: '山脉', colors: ['R'], type: 'land', tapMana: { R: 1 }, text: '横置：产 1 点红法力。' });
-	C({ id: 'forest', name: '树林', colors: ['G'], type: 'land', tapMana: { G: 1 }, text: '横置：产 1 点绿法力。' });
+	// ---- 基本地（basic: true → 组牌时不受同名 4 张限制，见 js/engine/deck.js）----
+	C({ id: 'plains', name: '平原', colors: ['W'], type: 'land', basic: true, tapMana: { W: 1 }, text: '横置：产 1 点白法力。' });
+	C({ id: 'island', name: '海岛', colors: ['U'], type: 'land', basic: true, tapMana: { U: 1 }, text: '横置：产 1 点蓝法力。' });
+	C({ id: 'swamp', name: '沼泽', colors: ['B'], type: 'land', basic: true, tapMana: { B: 1 }, text: '横置：产 1 点黑法力。' });
+	C({ id: 'mountain', name: '山脉', colors: ['R'], type: 'land', basic: true, tapMana: { R: 1 }, text: '横置：产 1 点红法力。' });
+	C({ id: 'forest', name: '树林', colors: ['G'], type: 'land', basic: true, tapMana: { G: 1 }, text: '横置：产 1 点绿法力。' });
 
 	// ---- 白：秩序 / 治疗 ----
 	C({ id: 'w_soldier', name: '白盾步兵', colors: ['W'], type: 'creature', cost: { g: 1, W: 1 }, power: 2, toughness: 2, keywords: ['vigilance'], text: '警戒（攻击不横置）。' });

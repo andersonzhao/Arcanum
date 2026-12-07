@@ -527,6 +527,66 @@
 			eq(second.hits.length, 1, '第二轮只有普通者出手');
 			eq(second.hits[0].src, plain.uid);
 			eq(ARC.planCombatDamage(st, 'all').hits.length, 2, '不分轮时两者都算');
+		}],
+		['组牌校验：两副预组都合法，地各 24 张', () => {
+			for (const key of ['RG', 'WU']) {
+				const v = ARC.validateDeck(ARC.DECKS[key].cards);
+				assert(v.ok, key + ' 应合法：' + v.errors.join('；'));
+				eq(v.stats.lands, 24, key + ' 地数');
+				eq(v.stats.total, 60, key + ' 张数');
+			}
+		}],
+		['组牌校验：张数不足/同名超限/未知 id 都能报出来', () => {
+			const short = ARC.validateDeck(ARC.DECKS.RG.cards.slice(0, 40));
+			assert(!short.ok && short.errors.some(e => e.indexOf('60') >= 0), '缺牌要报错');
+			const over = ARC.validateDeck(ARC.DECKS.RG.cards.slice(0, 56).concat(['r_bolt', 'r_bolt', 'r_bolt', 'r_bolt']));
+			assert(!over.ok && over.errors.some(e => e.indexOf('熔岩箭') >= 0), '同名 8 张要报错');
+			assert(ARC.validateDeck(['plains', 'no_such_card']).errors.some(e => e.indexOf('no_such_card') >= 0), '未知 id 要报错');
+			assert(!ARC.validateDeck([]).ok, '空牌库要报错');
+		}],
+		['同名上限：基本地不限，其余最多 4 张', () => {
+			eq(ARC.copyLimit(ARC.def('plains')), Infinity);
+			eq(ARC.copyLimit(ARC.def('r_bolt')), 4);
+			const onlyLands = new Array(60).fill('mountain');
+			assert(ARC.validateDeck(onlyLands).ok, '60 张基本地不违反同名规则');
+		}],
+		['牌库画像：费用曲线与颜色分布', () => {
+			const s = ARC.deckStats(['w_angel', 'r_bolt', 'plains', 'g_bear']);
+			eq(s.lands, 1); eq(s.creatures, 2); eq(s.spells, 1);
+			eq(s.curve[1], 1, '熔岩箭在 1 费格');
+			eq(s.curve[5], 1, '苍穹天使在 5 费格');
+			eq(s.avgCost, 2.67, '三张咒语平均费用');
+			eq(s.colors.W, 1); eq(s.colors.R, 1); eq(s.colors.U, 0, '地不计入颜色分布');
+		}],
+		['导入：三种 JSON 写法解析为同一副牌', () => {
+			const a = ARC.parseDeck('["plains","plains","island"]');
+			const b = ARC.parseDeck('{"name":"测试","cards":["plains","plains","island"]}');
+			const c = ARC.parseDeck('{"name":"测试","cards":{"plains":2,"island":1}}');
+			eq(a.cards.join(','), 'plains,plains,island');
+			eq(b.cards.join(','), a.cards.join(','));
+			eq(c.cards.join(','), a.cards.join(','));
+			eq(c.name, '测试', '名字要带出来');
+			assert(!ARC.parseDeck('{oops').ok, '坏 JSON 报错而不是抛异常');
+			assert(!ARC.parseDeck('{"plains":"two"}').ok, '张数非正整数要报错');
+			assert(!ARC.parseDeck('{"cards":[1,2]}').ok, 'id 非字符串要报错');
+			// 导出 → 导入 原样往返，且导出的是严格 JSON
+			const json = ARC.exportDeck({ name: '我的牌库', cards: ARC.DECKS.RG.cards });
+			JSON.parse(json);
+			eq(ARC.parseDeck(json).cards.length, 60, '往返后张数不变');
+			eq(ARC.parseDeck(json).name, '我的牌库');
+			assert(ARC.deckListText({ cards: ['plains', 'plains', 'r_bolt'] }).indexOf('2 × 平原') === 0, '牌表按费用排序且带张数');
+		}],
+		['自动补牌：从空牌库补出合法 60 张', () => {
+			const rand = () => 0; // 固定随机源，结果可复现
+			const deck = ARC.autoFill([], { rand });
+			eq(deck.length, 60);
+			assert(ARC.validateDeck(deck).ok, '补出来的牌库应合法：' + ARC.validateDeck(deck).errors.join('；'));
+			const count = ARC.tally(deck);
+			for (const id in count) assert(count[id] <= ARC.copyLimit(ARC.def(id)), id + ' 超限');
+			// 已有牌保留并被纳入颜色范围
+			const half = ARC.autoFill(['w_angel'], { rand });
+			eq(half[0], 'w_angel', '已有的牌不能被丢掉');
+			eq(half.length, 60);
 		}]
 	];
 
