@@ -468,6 +468,65 @@
 			ARC.confirmBlockers(st); passBoth(st);
 			assert(st.waitingFor.type !== 'combatFx', '没有伤害事件就不该暂停');
 			eq(ARC.step(st), 'combat_end');
+		}],
+		['先攻：第一轮先结算，被杀的阻挡者无法还手', () => {
+			const st = setup();
+			const duel = putPerm(st, st.active, 'w_duelist');   // 2/2 先攻
+			const bear = putPerm(st, 1 - st.active, 'g_bear');   // 2/2 无先攻
+			attackMode(st);
+			ARC.toggleAttacker(st, duel.uid);
+			ARC.confirmAttackers(st); passBoth(st);
+			ARC.assignBlock(st, bear.uid, duel.uid);
+			ARC.confirmBlockers(st); passBoth(st);
+			assert(!ARC.findPerm(st, bear.uid), '剑客先出手，灰熊被 2 点伤害杀死');
+			assert(ARC.findPerm(st, duel.uid), '剑客存活：第二轮已没有阻挡者');
+			eq(duel.damage, 0, '先攻者不吃反击');
+			eq(st.players[1 - st.active].life, 20, '被阻挡过的生物第二轮不打脸');
+		}],
+		['连击：未被阻挡时造成两轮伤害', () => {
+			const st = setup();
+			const twin = putPerm(st, st.active, 'r_twinblade');  // 2/2 连击
+			attackMode(st);
+			ARC.toggleAttacker(st, twin.uid);
+			ARC.confirmAttackers(st); passBoth(st);
+			ARC.confirmBlockers(st); passBoth(st);
+			eq(st.players[1 - st.active].life, 16, '连击 2+2 共 4 点');
+		}],
+		['先攻与普通生物同场：伤害分两轮各算各的', () => {
+			const st = setup();
+			const duel = putPerm(st, st.active, 'w_duelist');    // 2/2 先攻
+			const bear = putPerm(st, st.active, 'g_bear');        // 2/2 普通
+			attackMode(st);
+			ARC.toggleAttacker(st, duel.uid); ARC.toggleAttacker(st, bear.uid);
+			ARC.confirmAttackers(st); passBoth(st);
+			ARC.confirmBlockers(st); passBoth(st);
+			eq(st.players[1 - st.active].life, 16, '先攻轮 2 点 + 普通轮 2 点');
+		}],
+		['先攻+践踏：溢出只在第一轮，阻挡者死后不再补刀', () => {
+			const st = setup();
+			const beast = putPerm(st, st.active, 'g_beast', { pumps: [{ p: 0, t: 0, kw: ['firstStrike'] }] });
+			const rat = putPerm(st, 1 - st.active, 'b_rat');      // 1/1
+			attackMode(st);
+			ARC.toggleAttacker(st, beast.uid);
+			ARC.confirmAttackers(st); passBoth(st);
+			ARC.assignBlock(st, rat.uid, beast.uid);
+			ARC.confirmBlockers(st); passBoth(st);
+			assert(!ARC.findPerm(st, rat.uid), '先攻轮 4/4 践踏碾过 1/1');
+			eq(st.players[1 - st.active].life, 17, '溢出 3 点只发生在第一轮');
+		}],
+		['pump 授予的关键词同样参与分轮判定', () => {
+			const st = setup();
+			const plain = putPerm(st, st.active, 'g_bear');
+			const boosted = putPerm(st, st.active, 'g_bear');
+			boosted.pumps = [{ p: 0, t: 0, kw: ['firstStrike'] }];
+			st.attackers = [plain.uid, boosted.uid]; st.blocks = {};
+			const first = ARC.planCombatDamage(st, 'first');
+			const second = ARC.planCombatDamage(st, 'normal');
+			eq(first.hits.length, 1, '第一轮只有先攻者出手');
+			eq(first.hits[0].src, boosted.uid, '出手的是被临时授予先攻的那只');
+			eq(second.hits.length, 1, '第二轮只有普通者出手');
+			eq(second.hits[0].src, plain.uid);
+			eq(ARC.planCombatDamage(st, 'all').hits.length, 2, '不分轮时两者都算');
 		}]
 	];
 

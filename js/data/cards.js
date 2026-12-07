@@ -64,9 +64,23 @@
 	C({ id: 'g_growth', name: '成长', colors: ['G'], type: 'instant', cost: { G: 1 }, effects: [{ op: 'pump', p: 3, t: 3, target: 'creature' }], text: '目标生物得 +3/+3 直到回合结束。' });
 	C({ id: 'g_harmonize', name: '和谐颂歌', colors: ['G'], type: 'sorcery', cost: { g: 2, G: 2 }, effects: [{ op: 'draw', amount: 3 }], text: '抽 3 张牌。' });
 
+	// ---- 先攻 / 连击（v0.2 新增，需引擎 first_damage 步骤）----
+	C({ id: 'w_duelist', name: '破晓剑客', colors: ['W'], type: 'creature', cost: { g: 1, W: 1 }, power: 2, toughness: 2, keywords: ['firstStrike'], text: '先攻（在战斗伤害步骤前先造成一轮伤害）。' });
+	C({ id: 'w_lancer', name: '白垩枪骑', colors: ['W'], type: 'creature', cost: { g: 3, W: 2 }, power: 3, toughness: 3, keywords: ['firstStrike', 'vigilance'], text: '先攻，警戒。' });
+	C({ id: 'w_flurry', name: '疾风令', colors: ['W'], type: 'instant', cost: { g: 1, W: 1 }, effects: [{ op: 'pump', p: 1, t: 0, kw: ['firstStrike'], target: 'creature' }], text: '目标生物得 +1/+0 并获得先攻，直到回合结束。' });
+	C({ id: 'w_sanctuary', name: '庇护圣坛', colors: ['W'], type: 'enchantment', cost: { g: 2, W: 1 }, static: { p: 0, t: 1 }, text: '你的生物得 +0/+1。' });
+	C({ id: 'r_fencer', name: '疾剑学徒', colors: ['R'], type: 'creature', cost: { R: 1 }, power: 1, toughness: 1, keywords: ['firstStrike', 'haste'], text: '先攻，敏捷。' });
+	C({ id: 'r_twinblade', name: '双持狂徒', colors: ['R'], type: 'creature', cost: { g: 3, R: 2 }, power: 2, toughness: 2, keywords: ['doubleStrike'], text: '连击（战斗伤害步骤中造成两轮伤害）。' });
+	C({ id: 'r_havoc', name: '碎岩风暴', colors: ['R'], type: 'sorcery', cost: { g: 3, R: 2 }, effects: [{ op: 'damageAll', amount: 3 }], text: '对所有生物造成 3 点伤害。' });
+	C({ id: 'b_shadowblade', name: '影缝刺客', colors: ['B'], type: 'creature', cost: { g: 2, B: 2 }, power: 2, toughness: 1, keywords: ['firstStrike', 'deathtouch'], text: '先攻，死触。' });
+	C({ id: 'u_mirrorstep', name: '镜华步法', colors: ['U'], type: 'instant', cost: { g: 2, U: 1 }, effects: [{ op: 'pump', p: 0, t: 1, kw: ['doubleStrike'], target: 'creature' }], text: '目标生物得 +0/+1 并获得连击，直到回合结束。' });
+	C({ id: 'g_mantis', name: '镰刀螳螂', colors: ['G'], type: 'creature', cost: { g: 2, G: 1 }, power: 3, toughness: 2, keywords: ['firstStrike'], text: '先攻。' });
+	C({ id: 'g_stampede', name: '兽群奔踏', colors: ['G'], type: 'sorcery', cost: { g: 3, G: 1 }, effects: [{ op: 'pump', p: 2, t: 2, kw: ['trample'], target: 'creature' }], text: '目标生物得 +2/+2 并获得践踏，直到回合结束。' });
+
 	// ---- 神器（无色）----
 	C({ id: 'a_rock', name: '法力石', colors: [], type: 'artifact', cost: { g: 3 }, tapMana: { C: 2 }, text: '横置：产 2 点无色法力。' });
 	C({ id: 'a_golem', name: '石像守卫', colors: [], type: 'creature', artifact: true, cost: { g: 3 }, power: 3, toughness: 3, text: '神器生物。' });
+	C({ id: 'a_dancer', name: '刃舞人偶', colors: [], type: 'creature', artifact: true, cost: { g: 4 }, power: 2, toughness: 2, keywords: ['doubleStrike'], text: '神器生物，连击。' });
 
 	// ---- 预组牌库（各 60 张：24 地 + 36 咒语，同名最多 4 张）----
 	function build(pairs) {
@@ -79,9 +93,10 @@
 			name: '野性怒火（红绿）',
 			cards: build([
 				['mountain', 12], ['forest', 12],
-				['r_bolt', 4], ['r_goblin', 4], ['g_bear', 3], ['g_elf', 3],
-				['g_growth', 3], ['r_warrior', 3], ['g_beast', 3], ['g_spider', 2],
+				['r_bolt', 4], ['r_goblin', 4], ['g_bear', 2], ['g_elf', 2],
+				['g_growth', 3], ['r_warrior', 2], ['g_beast', 3], ['g_spider', 2],
 				['r_charge', 2], ['g_archer', 2], ['r_flame', 2], ['r_dragon', 2],
+				['g_mantis', 2], ['r_fencer', 1],
 				['g_harmonize', 1], ['r_giant', 1], ['g_colossus', 1]
 			])
 		},
@@ -89,9 +104,10 @@
 			name: '苍穹秩序（白蓝）',
 			cards: build([
 				['plains', 12], ['island', 12],
-				['w_soldier', 4], ['u_sprite', 4], ['w_healer', 3], ['u_insight', 3],
-				['u_counter', 3], ['u_tide', 3], ['u_scholar', 3], ['w_guard', 2],
-				['w_heal', 2], ['w_anthem', 2], ['u_wall', 2], ['w_exile', 2],
+				['w_soldier', 3], ['u_sprite', 4], ['w_healer', 2], ['u_insight', 3],
+				['u_counter', 3], ['u_tide', 2], ['u_scholar', 3], ['w_guard', 2],
+				['w_heal', 2], ['w_anthem', 2], ['u_wall', 1], ['w_exile', 2],
+				['w_duelist', 2], ['w_flurry', 1], ['w_sanctuary', 1],
 				['w_angel', 1], ['u_serpent', 1], ['w_wrath', 1]
 			])
 		}

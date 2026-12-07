@@ -9,20 +9,21 @@
 	ARC.COLOR_NAMES = { W: '白', U: '蓝', B: '黑', R: '红', G: '绿', C: '无色' };
 	ARC.COLOR_ICONS = { W: '☀', U: '💧', B: '☠', R: '🔥', G: '🌲', C: '◇' };
 
-	// 回合 12 步骤（见 docs/rules.md）
+	// 回合 13 步骤（见 docs/rules.md）：blockers 之后是先攻伤害步骤，再是正常战斗伤害步骤
 	ARC.STEPS = ['untap', 'upkeep', 'draw', 'main1', 'combat_begin',
-		'attackers', 'blockers', 'damage', 'combat_end', 'main2', 'end', 'cleanup'];
+		'attackers', 'blockers', 'first_damage', 'damage', 'combat_end', 'main2', 'end', 'cleanup'];
 	ARC.STEP_NAMES = {
 		untap: '重置', upkeep: '维持', draw: '抽牌', main1: '行动阶段一',
 		combat_begin: '战斗开始', attackers: '宣告攻击者', blockers: '宣告阻挡者',
-		damage: '战斗伤害', combat_end: '战斗结束', main2: '行动阶段二',
-		end: '结束步骤', cleanup: '清理'
+		first_damage: '先攻伤害', damage: '战斗伤害', combat_end: '战斗结束',
+		main2: '行动阶段二', end: '结束步骤', cleanup: '清理'
 	};
 	ARC.MAIN_STEPS = ['main1', 'main2'];
 
 	ARC.KEYWORDS = {
 		flying: '飞行', reach: '延势', defender: '守军', haste: '敏捷',
-		vigilance: '警戒', trample: '践踏', lifelink: '系命', deathtouch: '死触'
+		vigilance: '警戒', trample: '践踏', lifelink: '系命', deathtouch: '死触',
+		firstStrike: '先攻', doubleStrike: '连击'
 	};
 
 	// ---- 卡牌注册表（数据驱动，见 js/data/cards.js）----

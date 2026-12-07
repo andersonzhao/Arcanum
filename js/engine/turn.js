@@ -35,10 +35,15 @@
 			st.blocks = {};
 			st.waitingFor = { type: 'blockers', player: 1 - st.active };
 			return;
+		case 'first_damage':
 		case 'damage': {
+			// 两个伤害步骤共用一套流程：先攻/连击生物只在第一步出手，其余在第二步。
 			// 先算「分配计划」不改状态；演出模式下交给 UI 播对撞，再 resolveCombatFx 落地
-			const plan = ARC.planCombatDamage(st);
-			if (st.fxMode && plan.hits.length) {
+			const phase = step === 'first_damage' ? 'first' : 'normal';
+			const plan = ARC.planCombatDamage(st, phase);
+			if (!plan.hits.length) return ARC.advance(st); // 本轮无人出手：没有先攻者，或伤害已在第一步结完
+			if (phase === 'first') ARC.log(st, '先攻/连击生物率先结算战斗伤害。');
+			if (st.fxMode) {
 				st.combatFx = plan;
 				st.waitingFor = { type: 'combatFx', player: st.active };
 				return;
@@ -206,18 +211,31 @@
 	// ---- 战斗伤害 ----
 	// 分两段：planCombatDamage 只算「分配计划」不改状态（供 UI 先播对撞演出），
 	// applyCombatPlan 一次性标记全部伤害（simultaneous），随后由调用方执行 SBA。
-	ARC.planCombatDamage = function (st) {
+	// phase：'first'=先攻伤害步骤，'normal'=战斗伤害步骤，'all'=不分轮（旧调用与单测）
+	ARC.planCombatDamage = function (st, phase) {
+		phase = phase || 'all';
 		const defIdx = 1 - st.active;
-		const plan = { defIdx, hits: [], life: [0, 0], lifegain: [0, 0] };
+		// 该生物在本轮是否出手：先攻只打第一轮，连击两轮都打，其余只打第二轮
+		function deals(perm) {
+			if (phase === 'all') return true;
+			const fs = ARC.hasKw(perm, 'firstStrike'), ds = ARC.hasKw(perm, 'doubleStrike');
+			return phase === 'first' ? (fs || ds) : (ds || !fs);
+		}
+		const plan = { defIdx, phase, hits: [], life: [0, 0], lifegain: [0, 0] };
 		for (const aUid of st.attackers) {
 			const fa = ARC.findPerm(st, aUid);
 			if (!fa) continue; // 攻击者已离场
 			const atk = fa.perm, ad = ARC.permDef(atk);
+			if (!deals(atk)) continue;
 			const power = ARC.effPower(st, atk);
 			if (power <= 0) continue;
-			const blockers = (st.blocks[aUid] || []).map(u => {
+			const assigned = st.blocks[aUid] || [];
+			const blockers = assigned.map(u => {
 				const f = ARC.findPerm(st, u); return f ? f.perm : null;
 			}).filter(Boolean);
+			// 曾被阻挡、但阻挡者已全部离场：它仍是「被阻挡」状态，按规则打不出战斗伤害
+			// （践踏同理——没有可分配的阻挡者就不溢出）。先攻第一轮常会造成这种局面。
+			if (assigned.length && !blockers.length) continue;
 			let dealt = 0;
 			if (blockers.length === 0) {
 				plan.life[defIdx] -= power; dealt = power;
@@ -242,8 +260,9 @@
 					plan.life[defIdx] -= remaining; dealt += remaining;
 					plan.hits.push({ kind: 'trample', src: aUid, srcName: ad.name, player: defIdx, amount: remaining, controller: atk.controller });
 				}
-				// 阻挡者同时反击
+				// 阻挡者同时反击（同样受先攻/连击的分轮限制）
 				for (const blk of blockers) {
+					if (!deals(blk)) continue;
 					const bp = ARC.effPower(st, blk);
 					if (bp > 0) plan.hits.push({
 						kind: 'riposte', src: blk.uid, srcName: ARC.permDef(blk).name, target: aUid, targetName: ad.name,
@@ -254,7 +273,8 @@
 			}
 			if (ARC.hasKw(atk, 'lifelink')) plan.lifegain[atk.controller] += dealt;
 			for (const blk of blockers)
-				if (ARC.hasKw(blk, 'lifelink')) plan.lifegain[blk.controller] += ARC.effPower(st, blk);
+				if (deals(blk) && ARC.hasKw(blk, 'lifelink') && ARC.effPower(st, blk) > 0)
+					plan.lifegain[blk.controller] += ARC.effPower(st, blk);
 		}
 		return plan;
 	};
