@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 想聊设计方向 / 大改动前先说一声
+    url: https://github.com/andersonzhao/Arcanum/issues/new
+    about: 新关键词、触发式异能、联网架构这类改动建议先开一个空白 issue 讨论，避免写完发现方向不合。
+  - name: 贡献指南
+    url: https://github.com/andersonzhao/Arcanum/blob/main/CONTRIBUTING.md
+    about: 加卡字段表、可用效果 op、怎么跑测试、提交约定都在这里。

@@ -1,0 +1,43 @@
+name: 规则/引擎问题 · Rules bug
+description: 引擎行为与 docs/rules.md 或万智牌常识不一致
+title: "rules: "
+labels: ["rules"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        本项目**有意裁剪**了一部分规则（无鹏洛客、无触发式异能、无层系统等），
+        裁剪清单见 [docs/rules.md](https://github.com/andersonzhao/Arcanum/blob/main/docs/rules.md)。
+        如果只是想"加回某个机制"，请开空白 issue 讨论，别按 bug 报。
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+      description: 规则上应该发生什么（能引用 docs/rules.md 的章节最好）
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+      description: 游戏里实际发生了什么；贴对局日志最后几行很有用
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤
+      description: 从第几回合、哪些牌在场上、点了什么
+      placeholder: |
+        1. 开局设置选 野性怒火（红绿） vs 苍穹秩序（白蓝），人机
+        2. 第 3 回合，我方场上有先攻生物「破晓剑客」，对方场上 2/2 …
+        3. 攻击确认后，先攻生物也吃了反击
+  - type: checkboxes
+    id: env
+    attributes:
+      label: 环境
+      options:
+        - label: 本地 index.html（双击打开）
+        - label: GitHub Pages 线上版
+        - label: 能稳定复现
+        - label: 只在随机对局里偶尔出现

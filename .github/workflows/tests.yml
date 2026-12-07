@@ -1,0 +1,22 @@
+name: tests
+
+# 这个仓库没有构建步骤，CI 只做一件事：在无头 Node 里跑同一批引擎断言。
+# 本地等价命令：双击 tests.html，或 node tools/run-tests.mjs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  engine-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run engine tests
+        run: node tools/run-tests.mjs

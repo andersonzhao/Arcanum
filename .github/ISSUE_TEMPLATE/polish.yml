@@ -1,0 +1,43 @@
+name: 界面 / 文案 / 翻译 · Polish & i18n
+description: 看得别扭、写得不清楚、想加英文版界面文字，都从这里提
+title: "polish: "
+labels: ["good first issue", "ui"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这类改动几乎零风险，是最容易合并的一类 PR。
+        界面文字集中在 `js/ui/ui.js`（`helpHtml`、`panelActionsHtml`、顶栏）
+        与 `js/ui/deckeditor.js`；样式在 `css/style.css`。
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 类型
+      options:
+        - 错别字 / 标点（含半角全角混用）
+        - 表述不清楚，读不懂该点哪里
+        - 界面布局或样式
+        - 英文版界面文字 / 文档翻译
+        - 音效或动画
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: 在哪里看到的
+      description: 页面（index.html / deck-editor.html / tests.html）+ 哪个步骤或面板，能截图更好
+    validations:
+      required: true
+  - type: textarea
+    id: suggest
+    attributes:
+      label: 建议改成什么
+      description: 直接给替换后的文字，或描述期望效果
+    validations:
+      required: true
+  - type: checkboxes
+    id: claim
+    attributes:
+      label: 认领
+      options:
+        - label: 我想自己提 PR

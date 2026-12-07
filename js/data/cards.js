@@ -1,7 +1,6 @@
 /* 自创卡牌数据（数据驱动）。全部为原创设计，不含任何万智牌真实卡名/卡面/规则文本。
  * 字段：id, name, colors, type, cost{g,W,U,B,R,G}, power/toughness, keywords[],
  *       effects[]（瞬间/法术）, etbEffects[]（进场触发）, static{p,t}（结界光环）,
- *       effects[]（瞬间/法术）, etbEffects[]（进场触发）, static{p,t}（结界光环）,
  *       tapMana{色:量}, artifact:true（神器生物）, basic:true（基本地，组牌不受 4 张限制）,
  *       text（规则叙述） */
 (function () {

@@ -1,0 +1,43 @@
+name: 加一张原创卡 · Add a card
+description: 提出或认领一张新卡的设计（good first issue 最常见的一类）
+title: "card: "
+labels: ["good first issue", "cards"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        一张卡 = `js/data/cards.js` 里的一条数据 + `js/tests.js` 里至少一条断言。
+        字段表与可用效果 op 见 [贡献指南](https://github.com/andersonzhao/Arcanum/blob/main/CONTRIBUTING.md)。
+        **卡名、描述、美术必须原创**，不要使用万智牌的卡名/规则文本/插画/商标。
+  - type: textarea
+    id: design
+    attributes:
+      label: 卡牌设计
+      description: 名称、颜色、费用、类别/身材、关键词、效果叙述
+      placeholder: |
+        名称：烬火私掠者
+        颜色/费用：红，{ g: 2, R: 1 }
+        类别：生物 — 3/2
+        关键词：敏捷
+        叙述：敏捷（进场当回合即可攻击）。
+    validations:
+      required: true
+  - type: dropdown
+    id: needs-new-op
+    attributes:
+      label: 是否需要新的效果动作（op）？
+      description: 现有 op：damage / damageAll / destroy / destroyAll / exile / bounce / tap / counter / draw / gainLife / pump
+      options:
+        - 不需要，纯数据就能表达（推荐）
+        - 需要新的 op 或新关键词（要先改引擎，请说明）
+    validations:
+      required: true
+  - type: dropdown
+    id: i-want
+    attributes:
+      label: 你想自己提交吗？
+      options:
+        - 我想认领这个任务
+        - 只是提建议，谁来都行
+    validations:
+      required: true
