@@ -288,6 +288,13 @@
 		const worst = Math.max(...blockers.map(b => ARC.effPower(st, b)));
 		const kills = blockers.some(b => ARC.hasKw(perm, 'deathtouch') || ARC.effPower(st, perm) >= ARC.effToughness(st, b));
 		if (worst >= myT && !kills) return false; // 白送
+		// 对面有先攻阻挡者时它先出手：我没有先攻/连击又杀不掉它，这一刀必吃，别上
+		const iFirst = ARC.hasKw(perm, 'firstStrike') || ARC.hasKw(perm, 'doubleStrike');
+		const eatenFirst = !iFirst && blockers.some(b =>
+			(ARC.hasKw(b, 'firstStrike') || ARC.hasKw(b, 'doubleStrike')) &&
+			ARC.effPower(st, b) >= myT &&
+			!(ARC.hasKw(perm, 'deathtouch') || ARC.effPower(st, perm) >= ARC.effToughness(st, b)));
+		if (eatenFirst) return false;
 		return true;
 	}
 	function actAttackers(st, idx) {

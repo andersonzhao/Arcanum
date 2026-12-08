@@ -528,6 +528,89 @@
 			eq(second.hits[0].src, plain.uid);
 			eq(ARC.planCombatDamage(st, 'all').hits.length, 2, '不分轮时两者都算');
 		}],
+		['先攻在防守方同样成立：阻挡者先出手，普通攻击者还没打就被杀', () => {
+			const st = setup();
+			const bear = putPerm(st, st.active, 'g_bear');      // 2/2 无先攻
+			const duel = putPerm(st, 1 - st.active, 'w_duelist'); // 2/2 先攻
+			attackMode(st);
+			ARC.toggleAttacker(st, bear.uid);
+			ARC.confirmAttackers(st); passBoth(st);
+			ARC.assignBlock(st, duel.uid, bear.uid);
+			ARC.confirmBlockers(st); passBoth(st);
+			assert(!ARC.findPerm(st, bear.uid), '先攻阻挡者第一轮出手，灰熊被 2 点伤害杀死');
+			assert(ARC.findPerm(st, duel.uid), '剑客存活：第二轮已没有攻击者');
+			eq(duel.damage, 0, '先攻阻挡者不吃反击');
+		}],
+		['演出模式：先攻阻挡者的第一轮演出只有反击这一击', () => {
+			const st = setup(); st.fxMode = true;
+			const bear = putPerm(st, st.active, 'g_bear');
+			const duel = putPerm(st, 1 - st.active, 'w_duelist');
+			attackMode(st);
+			ARC.toggleAttacker(st, bear.uid);
+			ARC.confirmAttackers(st); passBoth(st);
+			ARC.assignBlock(st, duel.uid, bear.uid);
+			ARC.confirmBlockers(st); passBoth(st);
+			eq(ARC.step(st), 'first_damage', '应停在先攻伤害步骤');
+			eq(st.waitingFor.type, 'combatFx', '演出窗口打开');
+			eq(st.combatFx.hits.map(h => h.kind).join(','), 'riposte', '计划里只有阻挡者反击');
+			eq(bear.damage, 0, '演出期间伤害尚未落地');
+			assert(ARC.resolveCombatFx(st).ok);
+			assert(!ARC.findPerm(st, bear.uid), '灰熊第一轮就被杀死');
+			eq(duel.damage, 0, '剑客不吃反击');
+			eq(ARC.step(st), 'combat_end', '攻击者已离场，正常伤害轮自动跳过');
+		}],
+		['分轮计划：攻击者无先攻而阻挡者有先攻时，第一轮只有阻挡者的反击', () => {
+			const st = setup();
+			const bear = putPerm(st, st.active, 'g_bear');
+			const duel = putPerm(st, 1 - st.active, 'w_duelist');
+			st.attackers = [bear.uid];
+			st.blocks = {}; st.blocks[bear.uid] = [duel.uid];
+			const first = ARC.planCombatDamage(st, 'first');
+			const second = ARC.planCombatDamage(st, 'normal');
+			eq(first.hits.length, 1, '第一轮只有一击');
+			eq(first.hits[0].kind, 'riposte', '出手的是阻挡者的反击');
+			eq(first.hits[0].src, duel.uid);
+			eq(second.hits.length, 1, '第二轮只剩攻击者的分配');
+			eq(second.hits[0].kind, 'clash');
+			eq(ARC.planCombatDamage(st, 'all').hits.length, 2, '不分轮时两侧都算');
+		}],
+		['先攻阻挡者杀不死对手时，第二轮仍会被打（先攻不是免伤）', () => {
+			const st = setup();
+			const beast = putPerm(st, st.active, 'g_beast');      // 4/4 践踏
+			const duel = putPerm(st, 1 - st.active, 'w_duelist'); // 2/2 先攻
+			attackMode(st);
+			ARC.toggleAttacker(st, beast.uid);
+			ARC.confirmAttackers(st); passBoth(st);
+			ARC.assignBlock(st, duel.uid, beast.uid);
+			ARC.confirmBlockers(st); passBoth(st);
+			eq(beast.damage, 2, '第一轮吃到先攻的 2 点');
+			assert(ARC.findPerm(st, beast.uid), '4/4 扛得住，进第二轮');
+			assert(!ARC.findPerm(st, duel.uid), '第二轮被 4 点伤害打死');
+		}],
+		['0 攻击力的攻击者不会吞掉先攻阻挡者的反击', () => {
+			const st = setup();
+			const limp = putPerm(st, st.active, 'g_bear', { pumps: [{ p: -2, t: 0 }] }); // 0/2
+			const duel = putPerm(st, 1 - st.active, 'w_duelist');
+			attackMode(st);
+			ARC.toggleAttacker(st, limp.uid);
+			ARC.confirmAttackers(st); passBoth(st);
+			ARC.assignBlock(st, duel.uid, limp.uid);
+			ARC.confirmBlockers(st); passBoth(st);
+			assert(!ARC.findPerm(st, limp.uid), '阻挡者的先攻照常结算');
+			eq(duel.damage, 0, '0 攻击力的攻击者造不出伤害');
+		}],
+		['连击进攻 vs 先攻阻挡：第一轮双方都出手，进攻方撑不到第二轮', () => {
+			const st = setup();
+			const twin = putPerm(st, st.active, 'r_twinblade');  // 2/2 连击
+			const lance = putPerm(st, 1 - st.active, 'w_lancer'); // 3/3 先攻
+			attackMode(st);
+			ARC.toggleAttacker(st, twin.uid);
+			ARC.confirmAttackers(st); passBoth(st);
+			ARC.assignBlock(st, lance.uid, twin.uid);
+			ARC.confirmBlockers(st); passBoth(st);
+			assert(!ARC.findPerm(st, twin.uid), '连击者被先攻的 3 点在第一轮打死');
+			eq(lance.damage, 2, '先攻阻挡者只挨第一轮那一次');
+		}],
 		['组牌校验：两副预组都合法，地各 24 张', () => {
 			for (const key of ['RG', 'WU']) {
 				const v = ARC.validateDeck(ARC.DECKS[key].cards);
@@ -661,6 +744,22 @@
 			assert(st.blocks[angel.uid].includes(spider.uid), '延势蜘蛛去挡天使');
 			assert(!st.blocks[angel.uid].includes(rat.uid), '1/1 死触挡不了飞行');
 			assert(st.blocks[pawn.uid].includes(rat.uid), '死触鼠换掉 2/1');
+		}],
+		['AI 认得先攻：换不掉的先攻阻挡者不打，没有先攻的同样局面可以换', () => {
+			const st = setup();
+			const idx = st.active;
+			putPerm(st, idx, 'g_bear');         // 我方 2/2 无先攻
+			putPerm(st, 1 - idx, 'w_duelist');  // 2/2 先攻：换得掉
+			putPerm(st, 1 - idx, 'w_lancer');   // 3/3 先攻：换不掉，还会先手把我打死
+			attackMode(st);
+			eq(ARC.ai.step(st), '不攻击', '对面有先攻阻挡者能白吃我，就别冲');
+			const st2 = setup();
+			const j = st2.active;
+			putPerm(st2, j, 'g_bear');
+			putPerm(st2, 1 - j, 'g_bear');      // 2/2 无先攻：换得掉
+			putPerm(st2, 1 - j, 'g_spider');    // 2/3 无先攻：打得死我但我要的就是交换
+			attackMode(st2);
+			eq(ARC.ai.step(st2), '宣告 1 个攻击者', '没有先攻时同一副牌力对比是可接受的交换');
 		}],
 		['AI 自对弈：自动打完能分出胜负，且不会卡死', () => {
 			const st = ARC.newGame(ARC.DECKS.RG.cards.slice(), ARC.DECKS.WU.cards.slice());

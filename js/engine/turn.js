@@ -226,9 +226,6 @@
 			const fa = ARC.findPerm(st, aUid);
 			if (!fa) continue; // 攻击者已离场
 			const atk = fa.perm, ad = ARC.permDef(atk);
-			if (!deals(atk)) continue;
-			const power = ARC.effPower(st, atk);
-			if (power <= 0) continue;
 			const assigned = st.blocks[aUid] || [];
 			const blockers = assigned.map(u => {
 				const f = ARC.findPerm(st, u); return f ? f.perm : null;
@@ -236,31 +233,38 @@
 			// 曾被阻挡、但阻挡者已全部离场：它仍是「被阻挡」状态，按规则打不出战斗伤害
 			// （践踏同理——没有可分配的阻挡者就不溢出）。先攻第一轮常会造成这种局面。
 			if (assigned.length && !blockers.length) continue;
+			const power = ARC.effPower(st, atk);
+			// 攻击者与阻挡者各自判定本轮是否出手：阻挡者有先攻而攻击者没有时，第一轮该由阻挡者先动手。
+			// 所以不能用 !deals(atk) 直接 continue —— 那会连带跳过阻挡者的反击，先攻在防守方就彻底失效。
+			const atkActs = deals(atk) && power > 0;
 			let dealt = 0;
 			if (blockers.length === 0) {
+				if (!atkActs) continue; // 未被阻挡且本轮不出手：无事可做
 				plan.life[defIdx] -= power; dealt = power;
 				plan.hits.push({ kind: 'face', src: aUid, srcName: ad.name, player: defIdx, amount: power, controller: atk.controller });
 			} else {
-				let remaining = power;
-				const trample = ARC.hasKw(atk, 'trample');
-				blockers.forEach((blk, i) => {
-					const need = ARC.hasKw(atk, 'deathtouch') ? 1
-						: Math.max(1, ARC.effToughness(st, blk) - blk.damage);
-					const last = i === blockers.length - 1;
-					const assign = trample ? Math.min(remaining, need)
-						: (last ? remaining : Math.min(remaining, need));
-					dealt += assign; remaining -= assign;
-					plan.hits.push({
-						kind: 'clash', src: aUid, srcName: ad.name, target: blk.uid, targetName: ARC.permDef(blk).name,
-						amount: assign, dt: ARC.hasKw(atk, 'deathtouch') && assign > 0,
-						controller: atk.controller, targetController: blk.controller
+				if (atkActs) {
+					let remaining = power;
+					const trample = ARC.hasKw(atk, 'trample');
+					blockers.forEach((blk, i) => {
+						const need = ARC.hasKw(atk, 'deathtouch') ? 1
+							: Math.max(1, ARC.effToughness(st, blk) - blk.damage);
+						const last = i === blockers.length - 1;
+						const assign = trample ? Math.min(remaining, need)
+							: (last ? remaining : Math.min(remaining, need));
+						dealt += assign; remaining -= assign;
+						plan.hits.push({
+							kind: 'clash', src: aUid, srcName: ad.name, target: blk.uid, targetName: ARC.permDef(blk).name,
+							amount: assign, dt: ARC.hasKw(atk, 'deathtouch') && assign > 0,
+							controller: atk.controller, targetController: blk.controller
+						});
 					});
-				});
-				if (trample && remaining > 0) {
-					plan.life[defIdx] -= remaining; dealt += remaining;
-					plan.hits.push({ kind: 'trample', src: aUid, srcName: ad.name, player: defIdx, amount: remaining, controller: atk.controller });
+					if (trample && remaining > 0) {
+						plan.life[defIdx] -= remaining; dealt += remaining;
+						plan.hits.push({ kind: 'trample', src: aUid, srcName: ad.name, player: defIdx, amount: remaining, controller: atk.controller });
+					}
 				}
-				// 阻挡者同时反击（同样受先攻/连击的分轮限制）
+				// 阻挡者反击：只看它自己的先攻/连击分轮，与攻击者本轮是否出手无关
 				for (const blk of blockers) {
 					if (!deals(blk)) continue;
 					const bp = ARC.effPower(st, blk);
@@ -271,7 +275,7 @@
 					});
 				}
 			}
-			if (ARC.hasKw(atk, 'lifelink')) plan.lifegain[atk.controller] += dealt;
+			if (atkActs && ARC.hasKw(atk, 'lifelink')) plan.lifegain[atk.controller] += dealt;
 			for (const blk of blockers)
 				if (deals(blk) && ARC.hasKw(blk, 'lifelink') && ARC.effPower(st, blk) > 0)
 					plan.lifegain[blk.controller] += ARC.effPower(st, blk);
