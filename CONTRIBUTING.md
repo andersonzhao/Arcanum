@@ -11,11 +11,11 @@ cd Arcanum
 ```
 
 然后**双击 `index.html`** 就能玩，**双击 `tests.html`** 就能看到
-`52 通过 / 0 失败（共 52）`。不需要 `npm install`，也不需要 Python、Node
+`59 通过 / 0 失败（共 59）`。不需要 `npm install`，也不需要 Python、Node
 （有 Node 的话可以 `node tools/run-tests.mjs`，CI 用的就是它）。
 
 > Quick start (EN): no build, no dependencies. Open `index.html` to play,
-> `tests.html` to run the 52 engine tests in the browser, or
+> `tests.html` to run the 59 engine tests in the browser, or
 > `node tools/run-tests.mjs` for a headless run. Pick an issue labeled
 > `good first issue` — adding one card is the easiest way in.
 
@@ -156,6 +156,14 @@ DOM 挡板的沙箱，按 `tests.html` 里同样的顺序加载同一批文件�
 3. 想让 AI 会用，`js/ai/ai.js` 的 `cardScore` 给它加分（否则 AI 会**忽略**这张牌）；
 4. **必须**在 `js/tests.js` 加至少一条断言；
 5. `docs/rules.md` 的裁剪章节里说明它与完整规则的差异。
+
+### 改战斗相关代码时的一个坑
+
+`ARC.planCombatDamage(st, phase)` 里的"这一轮谁能出手"必须**逐生物独立判断**，
+不能因为攻击者本轮不出手就跳过整段循环——阻挡者可能有先攻/连击，
+它本轮照样要打（见 `js/engine/turn.js` 里的 `atkActs`）。
+同类判断还有：横置/未横置、`sick`、`power > 0`，都属于单个生物，不属于"这一轮"。
+这条规则有专门的回归用例守着，改坏了 `tests.html` 会直接变红。
 
 ---
 

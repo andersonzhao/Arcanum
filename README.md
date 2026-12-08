@@ -16,7 +16,7 @@ entirely in the browser — no build step, no dependencies, no server.
   (design doc: [docs/networking.md](docs/networking.md)).
 - **Deck builder**: open `deck-editor.html` to build, validate, auto-fill, save
   (browser `localStorage`) and import/export decks; those decks are playable right away.
-- **Test**: open `tests.html` — 52 white-box engine tests, executed in the browser
+- **Test**: open `tests.html` — 59 white-box engine tests, executed in the browser
   (`node tools/run-tests.mjs` runs the same assertions headless).
 - **Rules**: a deliberately reduced subset — the real stack with response windows, the 13-step
   turn (including a separate first-strike damage step), 10 keywords (flying, reach, defender,
@@ -38,7 +38,7 @@ entirely in the browser — no build step, no dependencies, no server.
 
 - **玩游戏**：双击 `index.html` → 选择「人机对战」或「双人同屏」与双方牌库 → 开始对局
 - **组牌库**：双击 `deck-editor.html`（筛选、±1、自动补牌、校验、保存、导入导出）
-- **跑测试**：双击 `tests.html`（52 项引擎规则单元测试，浏览器内运行）；
+- **跑测试**：双击 `tests.html`（59 项引擎规则单元测试，浏览器内运行）；
   装了 Node 也可以 `node tools/run-tests.mjs`，CI 用的就是它
 
 ## 玩法
@@ -47,7 +47,10 @@ entirely in the browser — no build step, no dependencies, no server.
 也可换成自己在编辑器里组的牌库）。
 完整回合结构（13 步骤，含独立的先攻伤害步骤）、五色法力、**真堆叠与响应窗口**（后进先出、瞬间可响应）、
 战斗宣告与合挡、10 个关键词异能（飞行/延势/践踏/敏捷/警戒/系命/死触/守军/**先攻**/**连击**）、
-伦敦调度、状态检查（SBA）。规则细节与裁剪范围见 [docs/rules.md](docs/rules.md)。
+伦敦调度、状态检查（SBA）。先攻与连击按**每个生物各自**分轮，攻防两侧同等生效：
+2/2 先攻阻挡 2/2 普通时，是阻挡者先出手、攻击者连还手的机会都没有；
+但第一轮杀不死对手的话，第二轮照样挨打——先攻不是免伤。
+规则细节与裁剪范围见 [docs/rules.md](docs/rules.md)。
 
 **人机对战**：内置 AI 对手「空想傀儡」坐在二号位，手牌扣置，每步动作（下地/施放/反击/
 攻击/阻挡/让过）都会写进右侧对局日志，方便复盘。它是启发式打分而非搜索树——
@@ -103,6 +106,8 @@ bounce/tap/counter/draw/gainLife/pump 等），无需改引擎——细节见
 - [x] v0.3 牌库编辑器（组卡、引擎侧校验、自动补牌、导入导出、本地保存）
 - [x] v0.4 简单 AI 对手（人机对战模式，+6 项单测，共 52 项）
 - [x] 社区基础设施：CONTRIBUTING、架构文档、issue/PR 模板、CI
+- [x] v0.5 规则修正：先攻/连击的分轮判定改为**逐生物独立**——先攻阻挡者不再"只挨打不出手"，
+  补 7 项回归单测（共 59 项）
 - [ ] GitHub Pages 部署，浏览器直接玩
 - [ ] 联网对战（客户端-服务器，参考 XMage 架构；设计稿见 docs/networking.md）
 
