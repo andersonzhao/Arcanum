@@ -48,8 +48,8 @@
 	}
 
 	const tests = [
-		['牌库构成：各60张，同名非地≤4', () => {
-			for (const key of ['RG', 'WU']) {
+		['牌库构成：每副预组 60 张，同名非地≤4', () => {
+			for (const key of Object.keys(ARC.DECKS)) {
 				const deck = ARC.DECKS[key].cards;
 				eq(deck.length, 60, key + ' 牌数');
 				const count = {};
@@ -611,12 +611,62 @@
 			assert(!ARC.findPerm(st, twin.uid), '连击者被先攻的 3 点在第一轮打死');
 			eq(lance.damage, 2, '先攻阻挡者只挨第一轮那一次');
 		}],
-		['组牌校验：两副预组都合法，地各 24 张', () => {
-			for (const key of ['RG', 'WU']) {
+		['组牌校验：七副预组都合法、零警告，地数在建议区间', () => {
+			eq(Object.keys(ARC.DECKS).length, 7, '预组数量');
+			for (const key of Object.keys(ARC.DECKS)) {
 				const v = ARC.validateDeck(ARC.DECKS[key].cards);
 				assert(v.ok, key + ' 应合法：' + v.errors.join('；'));
-				eq(v.stats.lands, 24, key + ' 地数');
 				eq(v.stats.total, 60, key + ' 张数');
+				assert(v.stats.lands >= ARC.LAND_SUGGEST[0] && v.stats.lands <= ARC.LAND_SUGGEST[1],
+					key + ' 地数 ' + v.stats.lands + ' 超出建议区间');
+				eq(v.warnings.length, 0, key + ' 不该有警告：' + v.warnings.join('；'));
+				assert(v.stats.creatures > 0, key + ' 得有生物');
+			}
+			eq(ARC.validateDeck(ARC.DECKS.R.cards).stats.lands, 20, '纯红快攻是 20 地');
+		}],
+		['预组颜色闭合：咒语要的色，它的地都产得出', () => {
+			for (const key of Object.keys(ARC.DECKS)) {
+				const cards = ARC.DECKS[key].cards;
+				const produced = new Set();
+				for (const id of cards) {
+					const d = ARC.def(id);
+					if (d.type === 'land') for (const c in (d.tapMana || {})) produced.add(c);
+				}
+				for (const id of cards) {
+					const d = ARC.def(id);
+					if (d.type === 'land') continue;
+					for (const c of (d.colors || []))
+						assert(produced.has(c), key + ' 的【' + d.name + '】要 ' + c + ' 法力，这副牌的地不产');
+				}
+			}
+		}],
+		['卡牌数据自洽：91 张，颜色/费用/关键词/效果动作都对得上', () => {
+			const ids = Object.keys(ARC.cards);
+			// registerCard 会静默覆盖同名 id，所以总数就是重复 id 的哨兵；加卡时同步这个数字
+			eq(ids.length, 91, '注册卡牌总数');
+			const OPS = ['damage', 'damageAll', 'destroy', 'destroyAll', 'exile', 'bounce',
+				'tap', 'counter', 'draw', 'gainLife', 'pump'];
+			const TYPES = ['land', 'creature', 'instant', 'sorcery', 'enchantment', 'artifact'];
+			for (const id of ids) {
+				const d = ARC.def(id);
+				assert(TYPES.includes(d.type), id + ' 类型非法：' + d.type);
+				assert(d.name && d.text, id + ' 要有中文名与规则叙述');
+				for (const k of (d.keywords || [])) assert(ARC.KEYWORDS[k], id + ' 未知关键词 ' + k);
+				const cost = ARC.normCost(d.cost);
+				if (d.type !== 'land') {
+					const paid = ARC.COLORS.filter(c => cost[c] > 0).sort().join('');
+					eq((d.colors || []).slice().sort().join(''), paid, id + ' 的 colors 要与费用里的指定色一致');
+				}
+				if (d.type === 'creature')
+					assert(Number.isFinite(d.power) && Number.isFinite(d.toughness), id + ' 生物要有攻防');
+				for (const eff of (d.effects || [])) assert(OPS.includes(eff.op), id + ' 未知效果动作 ' + eff.op);
+				// 进场触发结算时不传目标（stack.js 里 t = null），所以不能带 target
+				for (const eff of (d.etbEffects || [])) {
+					assert(OPS.includes(eff.op), id + ' 未知进场动作 ' + eff.op);
+					assert(!eff.target, id + ' 的进场触发不能需要目标');
+				}
+				for (const c in (d.tapMana || {}))
+					assert(ARC.COLORS.includes(c) || c === 'C', id + ' 产费色非法 ' + c);
 			}
 		}],
 		['组牌校验：张数不足/同名超限/未知 id 都能报出来', () => {
@@ -670,6 +720,82 @@
 			const half = ARC.autoFill(['w_angel'], { rand });
 			eq(half[0], 'w_angel', '已有的牌不能被丢掉');
 			eq(half.length, 60);
+		}],
+		// ---- v0.6 新卡 ----
+		['多色卡：暮光誓骑要白+黑，单白地供不起', () => {
+			const st = setup(); setStep(st, 'main1');
+			const idx = st.active;
+			for (let i = 0; i < 3; i++) putPerm(st, idx, 'plains');
+			st.players[idx].battlefield.forEach(p => ARC.tapForMana(st, idx, p.uid));
+			const oath = putHand(st, idx, 'wb_oath');
+			assert(!ARC.canCast(st, idx, oath), '只有白法力时付不起 1WB');
+			const swamp = putPerm(st, idx, 'swamp');
+			ARC.tapForMana(st, idx, swamp.uid);
+			assert(ARC.canCast(st, idx, oath), '补上黑法力就能施放');
+			assert(ARC.startCast(st, idx, oath.uid).ok);
+			passBoth(st);
+			const f = ARC.findPerm(st, oath.uid);
+			assert(f, '暮光誓骑进场');
+			eq(ARC.effPower(st, f.perm), 2); eq(ARC.effToughness(st, f.perm), 3);
+			assert(ARC.hasKw(f.perm, 'lifelink'), '带系命');
+		}],
+		['神器产无色：机枢核心 3 点无色付得起通用费用', () => {
+			const st = setup(); setStep(st, 'main1');
+			const idx = st.active;
+			const core = putPerm(st, idx, 'a_engine');
+			ARC.tapForMana(st, idx, core.uid);
+			eq(st.players[idx].mana.C, 3, '核心产 3 点无色');
+			const servo = putHand(st, idx, 'a_servo');
+			assert(ARC.canCast(st, idx, servo), '1 点通用费用可以用无色付');
+			assert(ARC.startCast(st, idx, servo.uid).ok);
+			passBoth(st);
+			const f = ARC.findPerm(st, servo.uid);
+			assert(f && ARC.isArtifact(f.perm), '机枢仆从是神器生物');
+			eq(st.players[idx].mana.C, 2, '付掉 1 点还剩 2 点');
+		}],
+		['新光环叠加：庇护法阵 +0/+2 与亡者契约 +2/+0', () => {
+			const st = setup();
+			const idx = st.active;
+			const bear = putPerm(st, idx, 'g_bear');
+			eq(ARC.effPower(st, bear), 2); eq(ARC.effToughness(st, bear), 2);
+			putPerm(st, idx, 'w_ward');
+			eq(ARC.effToughness(st, bear), 4, '庇护法阵 +0/+2');
+			eq(ARC.effPower(st, bear), 2, '庇护法阵不加攻');
+			putPerm(st, idx, 'b_pact2');
+			eq(ARC.effPower(st, bear), 4, '亡者契约 +2/+0');
+			const foe = putPerm(st, 1 - idx, 'g_bear');
+			eq(ARC.effToughness(st, foe), 2, '对手的生物不吃我的光环');
+		}],
+		['缠藤束缚：绿色也能横置目标生物，但不能打脸', () => {
+			const st = setup(); setStep(st, 'main1');
+			const idx = st.active;
+			putPerm(st, idx, 'forest'); putPerm(st, idx, 'forest');
+			st.players[idx].battlefield.forEach(p => ARC.tapForMana(st, idx, p.uid));
+			const beast = putPerm(st, 1 - idx, 'g_beast');
+			const vines = putHand(st, idx, 'g_vines');
+			assert(ARC.startCast(st, idx, vines.uid).ok);
+			eq(st.waitingFor.type, 'target', '需要选目标');
+			assert(!ARC.chooseTarget(st, { kind: 'player', player: 1 - idx }).ok, '目标是生物，不能打脸');
+			assert(ARC.chooseTarget(st, { kind: 'perm', uid: beast.uid }).ok);
+			passBoth(st);
+			assert(beast.tapped, '目标被横置');
+			assert(st.players[idx].graveyard.some(g => g.defId === 'g_vines'), '结算后进坟墓场');
+		}],
+		['谜雾斯芬克斯：飞行 + 进场抽 1', () => {
+			const st = setup(); setStep(st, 'main1');
+			const idx = st.active;
+			for (let i = 0; i < 4; i++) putPerm(st, idx, 'island');
+			putPerm(st, idx, 'swamp');
+			st.players[idx].battlefield.forEach(p => ARC.tapForMana(st, idx, p.uid));
+			const sph = putHand(st, idx, 'ub_sphinx');
+			const before = st.players[idx].hand.length;
+			assert(ARC.startCast(st, idx, sph.uid).ok, '4 海岛 + 1 沼泽够付 3UB');
+			passBoth(st);
+			const f = ARC.findPerm(st, sph.uid);
+			assert(f, '斯芬克斯进场');
+			assert(ARC.hasKw(f.perm, 'flying'), '带飞行');
+			eq(ARC.effPower(st, f.perm), 4);
+			eq(st.players[idx].hand.length, before, '施放掉 1 张、进场抽回 1 张');
 		}],
 		// ---- AI 决策 ----
 		['AI 起手：只有地会调度，牌力正常就保留', () => {
@@ -771,6 +897,19 @@
 			}
 			assert(st.over, '800 次行动内应结束，实际停在第 ' + st.turnNumber + ' 回合');
 			assert([0, 1, 'draw'].includes(st.over.winner), '胜负判定合法');
+		}],
+		['AI 自对弈：七副预组都能自动打完，不卡死', () => {
+			for (const key of Object.keys(ARC.DECKS)) {
+				const st = ARC.newGame(ARC.DECKS[key].cards.slice(), ARC.DECKS.WU.cards.slice());
+				let rounds = 0;
+				while (!st.over && rounds++ < 800) {
+					const acted = ARC.ai.run(st, null);
+					assert(acted.length > 0 || st.over,
+						key + ' 卡在第 ' + st.turnNumber + ' 回合的 ' + st.waitingFor.type);
+				}
+				assert(st.over, key + ' 应在 800 次行动内结束');
+				assert([0, 1, 'draw'].includes(st.over.winner), key + ' 胜负判定合法');
+			}
 		}]
 	];
 

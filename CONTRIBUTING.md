@@ -11,11 +11,11 @@ cd Arcanum
 ```
 
 然后**双击 `index.html`** 就能玩，**双击 `tests.html`** 就能看到
-`59 通过 / 0 失败（共 59）`。不需要 `npm install`，也不需要 Python、Node
+`67 通过 / 0 失败（共 67）`。不需要 `npm install`，也不需要 Python、Node
 （有 Node 的话可以 `node tools/run-tests.mjs`，CI 用的就是它）。
 
 > Quick start (EN): no build, no dependencies. Open `index.html` to play,
-> `tests.html` to run the 59 engine tests in the browser, or
+> `tests.html` to run the 67 engine tests in the browser, or
 > `node tools/run-tests.mjs` for a headless run. Pick an issue labeled
 > `good first issue` — adding one card is the easiest way in.
 
@@ -41,7 +41,7 @@ cd Arcanum
 ### 1. 在 `js/data/cards.js` 里加一条数据
 
 ```js
-C({ id: 'r_pirate', name: '烬火私掠者', colors: ['R'], type: 'creature',
+C({ id: 'r_corsair', name: '烬火私掠者', colors: ['R'], type: 'creature',
 	cost: { g: 2, R: 1 }, power: 3, toughness: 2, keywords: ['haste'],
 	text: '敏捷（进场当回合即可攻击）。' });
 ```
@@ -87,9 +87,11 @@ C({ id: 'r_pirate', name: '烬火私掠者', colors: ['R'], type: 'creature',
 
 ### 2. 决定它进不进预组
 
-在文件底部的 `ARC.DECKS.RG` / `ARC.DECKS.WU` 里加一行 `['r_pirate', 2]`。
-每副预组必须**正好 60 张**（`ARC.validateDeck` 会检查，测试里也有断言），
-加牌时记得同时从别的牌里减掉相应张数。
+在文件底部的 `ARC.DECKS` 里挑一副预组（`RG` / `WU` / `WB` / `UB` / `R` / `GW` / `BR`），
+加一行 `['r_corsair', 2]`。每副预组必须**正好 60 张**（`ARC.validateDeck` 会检查，测试里也有断言），
+加牌时记得同时从别的牌里减掉相应张数。三条硬性自检（都有对应单测）：
+**颜色闭合**——新卡要的色，这副牌的地必须产得出；**零警告**——地数 20~26、平均费用 ≤4；
+**数据自洽**——`colors` 与 `cost` 里的指定色一致，进场触发不能带 `target`。
 
 ### 3. 加一条测试（`js/tests.js`）
 
@@ -97,7 +99,7 @@ C({ id: 'r_pirate', name: '烬火私掠者', colors: ['R'], type: 'creature',
 ['烬火私掠者：敏捷无视召唤失调', () => {
 	const st = setup();
 	const bear = putPerm(st, st.active, 'g_bear', { sick: true });
-	const pirate = putPerm(st, st.active, 'r_pirate', { sick: true });
+	const pirate = putPerm(st, st.active, 'r_corsair', { sick: true });
 	assert(!ARC.canAttack(st, bear), '召唤失调的生物不能攻击');
 	assert(ARC.canAttack(st, pirate), '敏捷应无视失调');
 }],
@@ -109,11 +111,13 @@ C({ id: 'r_pirate', name: '烬火私掠者', colors: ['R'], type: 'creature',
 
 ### 4. 自检清单
 
-- [ ] `id` 没和现有卡重名（`grep "id: 'r_pirate'" js/data/cards.js`）
+- [ ] `id` 没和现有卡重名（`grep "id: 'r_corsair'" js/data/cards.js`）
 - [ ] 费用与身材/效果相称：参考同色同费位（1 费 2/2、3 费带关键词 3/3）
 - [ ] `text` 与真实行为一致（不要写"抓两张"而 `effects` 里是 3）
 - [ ] 卡名、卡图、规则文本全部原创，没有借用万智牌内容
 - [ ] `tests.html` 全绿；预组仍是 60 张
+- [ ] 同步「卡牌数据自洽」那条测试里的总数断言（当前 91）——`registerCard` 会静默覆盖重名 id，
+      总数就是重复 id 的哨兵
 - [ ] 提交信息形如 `feat: 新增红牌「烬火私掠者」（敏捷 3/2）`
 
 ---

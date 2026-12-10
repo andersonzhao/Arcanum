@@ -12,11 +12,11 @@
 entirely in the browser — no build step, no dependencies, no server.
 
 - **Play**: open `index.html`, pick a mode on the setup screen — **play against the built-in AI**
-  or two-player hotseat on one device. Online play is still on the roadmap
-  (design doc: [docs/networking.md](docs/networking.md)).
+  or two-player hotseat on one device. Seven preset decks are ready to play (see below).
+  Online play is still on the roadmap (design doc: [docs/networking.md](docs/networking.md)).
 - **Deck builder**: open `deck-editor.html` to build, validate, auto-fill, save
   (browser `localStorage`) and import/export decks; those decks are playable right away.
-- **Test**: open `tests.html` — 59 white-box engine tests, executed in the browser
+- **Test**: open `tests.html` — 67 white-box engine tests, executed in the browser
   (`node tools/run-tests.mjs` runs the same assertions headless).
 - **Rules**: a deliberately reduced subset — the real stack with response windows, the 13-step
   turn (including a separate first-strike damage step), 10 keywords (flying, reach, defender,
@@ -29,7 +29,7 @@ entirely in the browser — no build step, no dependencies, no server.
 - **Contributing**: adding a card is a data-only change; see
   [CONTRIBUTING.md](CONTRIBUTING.md) and the `good first issue` label.
 - **IP**: mechanics only. No Wizards of the Coast trademarks, card names, rules text, artwork
-  or mana symbols; all 59 cards are original.
+  or mana symbols; all 91 cards are original.
 - **License**: MIT. AI assistance was used and is disclosed in the section below.
 
 ## 运行
@@ -38,13 +38,12 @@ entirely in the browser — no build step, no dependencies, no server.
 
 - **玩游戏**：双击 `index.html` → 选择「人机对战」或「双人同屏」与双方牌库 → 开始对局
 - **组牌库**：双击 `deck-editor.html`（筛选、±1、自动补牌、校验、保存、导入导出）
-- **跑测试**：双击 `tests.html`（59 项引擎规则单元测试，浏览器内运行）；
+- **跑测试**：双击 `tests.html`（67 项引擎规则单元测试，浏览器内运行）；
   装了 Node 也可以 `node tools/run-tests.mjs`，CI 用的就是它
 
 ## 玩法
 
-双人 1v1，各 20 点生命、60 张牌库（预组「野性怒火（红绿）」vs「苍穹秩序（白蓝）」，
-也可换成自己在编辑器里组的牌库）。
+双人 1v1，各 20 点生命、60 张牌库（**七副预组**任选，也可换成自己在编辑器里组的牌库）。
 完整回合结构（13 步骤，含独立的先攻伤害步骤）、五色法力、**真堆叠与响应窗口**（后进先出、瞬间可响应）、
 战斗宣告与合挡、10 个关键词异能（飞行/延势/践踏/敏捷/警戒/系命/死触/守军/**先攻**/**连击**）、
 伦敦调度、状态检查（SBA）。先攻与连击按**每个生物各自**分轮，攻防两侧同等生效：
@@ -62,6 +61,24 @@ entirely in the browser — no build step, no dependencies, no server.
 生物对撞演出（冲锋、撞击火花、致命预告，可一键跳过，尊重系统的减少动态偏好）；伤害按万智牌习惯
 直接扣在卡牌右下角 x/y 的防御力上（死触标记 ☠），清理步骤回满。音效为 WebAudio 合成，
 顶栏一键静音。
+
+## 预组牌库
+
+开局设置面板与牌库编辑器都直接列这七副，选完就能打（每副 60 张，同名 ≤4，基本地不限）：
+
+| 预组 | 色组 | 地 | 打法 | 关键牌 |
+| --- | --- | --- | --- | --- |
+| 野性怒火 | 红绿 | 24 | 中速压制：膨胀 + 践踏溢出 | 荒野猎手、苔原野兽、熔岩箭 |
+| 苍穹秩序 | 白蓝 | 24 | 节奏控制：飞行 + 反击 + 回手 | 苍穹守望者、失效、净化之光 |
+| 暮光誓约 | 白黑 | 24 | 系命换血：先攻站场 + 硬去除 | 暮光誓骑、破晓剑客、送终 |
+| 深渊谋略 | 蓝黑 | 24 | 慢速控制：抽牌 + 反击 + 大飞行 | 谜雾斯芬克斯、远见卓识、血色飨宴 |
+| 烈焰快攻 | 纯红 | 20 | 极速抢血：敏捷 / 先攻 + 烧 | 疾剑学徒、掠帆海盗、地狱熔兽 |
+| 林冠誓约 | 绿白 | 24 | 生物膨胀：光环 + 警戒 + 延势 | 林冠骑士、团结旗帜、勇气礼赞 |
+| 灰烬契约 | 红黑 | 24 | 去除开路：死触 + 先攻 + 直伤 | 灰烬术士、影缝刺客、熔岩箭 |
+
+七副预组都由单测守着：张数、同名上限、地数区间、**颜色闭合**（咒语要的色，它的地一定产得出）、
+零警告，以及「AI 用每副预组都能自动打完一局」。卡池共 **91 张原创卡**，
+编辑器里可以按颜色/类型/关键词筛选后自己组。
 
 ## 架构
 
@@ -108,6 +125,8 @@ bounce/tap/counter/draw/gainLife/pump 等），无需改引擎——细节见
 - [x] 社区基础设施：CONTRIBUTING、架构文档、issue/PR 模板、CI
 - [x] v0.5 规则修正：先攻/连击的分轮判定改为**逐生物独立**——先攻阻挡者不再"只挨打不出手"，
   补 7 项回归单测（共 59 项）
+- [x] v0.6 卡池扩充：+32 张原创卡（含 6 张多色卡，共 91 张）+ 5 副新预组（共 7 副），
+  补 8 项单测（共 67 项，含预组颜色闭合与数据自洽检查）
 - [ ] GitHub Pages 部署，浏览器直接玩
 - [ ] 联网对战（客户端-服务器，参考 XMage 架构；设计稿见 docs/networking.md）
 
