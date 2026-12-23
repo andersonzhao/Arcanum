@@ -691,6 +691,22 @@
 			eq(s.avgCost, 2.67, '三张咒语平均费用');
 			eq(s.colors.W, 1); eq(s.colors.R, 1); eq(s.colors.U, 0, '地不计入颜色分布');
 		}],
+		['牌库画像：7 费与 8 费归入 7+，未知卡名不计入费用', () => {
+			const high = ['test_curve_seven', 'test_curve_eight'];
+			const unknown = 'test_curve_eigth';
+			assert([...high, unknown].every(id => !ARC.def(id)), '测试用卡名不能覆盖已有卡');
+			try {
+				high.forEach((id, i) => ARC.registerCard({
+					id, type: 'creature', colors: [], cost: { g: 7 + i }
+				}));
+				const s = ARC.deckStats(['plains', 'r_bolt', ...high, unknown]);
+				eq(Object.keys(s.curve).join(','), '0,1,2,3,4,5,6,7', '没有额外费用栏');
+				eq(Object.values(s.curve).join(','), '0,1,0,0,0,0,0,2', '地与未知卡不进入费用曲线');
+				eq(s.unknown.join(','), unknown, '保留拼错的卡名');
+			} finally {
+				for (const id of high) delete ARC.cards[id];
+			}
+		}],
 		['导入：三种 JSON 写法解析为同一副牌', () => {
 			const a = ARC.parseDeck('["plains","plains","island"]');
 			const b = ARC.parseDeck('{"name":"测试","cards":["plains","plains","island"]}');
