@@ -63,6 +63,44 @@ entirely in the browser — no build step, no dependencies, no server.
 直接扣在卡牌右下角 x/y 的防御力上（死触标记 ☠），清理步骤回满。音效为 WebAudio 合成，
 顶栏一键静音。
 
+**EN: Gameplay**
+
+Two players play head-to-head, each starting with 20 life and a 60-card deck.
+Choose from seven preset decks or bring a deck built in the editor. The game
+has a 13-step turn, including a separate first-strike damage step, five mana
+colors, and a stack that resolves last in, first out, with response windows
+for instants. Players declare attackers and blockers, and several creatures
+can block the same attacker. The ten keyword abilities are flying, reach,
+trample, haste, vigilance, lifelink, deathtouch, defender, first strike, and
+double strike. The game also implements the London mulligan and state-based
+actions.
+
+First strike and double strike are evaluated per creature and work the same
+for attackers and blockers. A 2/2 blocker with first strike defeats an
+ordinary 2/2 attacker before the attacker can deal damage back. If the
+opposing creature survives the first-strike step, it can still deal damage
+in the regular damage step; first strike is not damage prevention. See
+[docs/rules.md](docs/rules.md) for rule details and what is out of scope.
+
+In the AI mode, the built-in opponent **Phantasm Puppet** (空想傀儡) takes seat
+two and keeps its hand hidden. The match log on the right records each action:
+playing lands, casting or countering spells, attacking, blocking, and passing
+priority. The AI scores choices heuristically rather than searching a game tree:
+it counts mana, weighs combat trades, and saves counterspells for big spells,
+but does not plan several moves ahead. Hotseat mode still lets two players
+share one device.
+
+Your hand and battlefield information stay visible. Action buttons such as
+Pass, Attack All, Confirm Attackers, and Confirm Blockers are in each player's
+panel. If no eligible creatures can be declared, the buttons offer to skip
+attacking or blocking. First-strike and regular combat damage each have their
+own clash animation with charges, sparks, and lethal-damage indicators. The
+animations can be skipped with one click and respect the system's reduced-motion
+preference. Marked damage is subtracted from the toughness displayed in the
+bottom-right power/toughness label, without changing base toughness. Deathtouch
+is marked with ☠, and the display resets at cleanup. Sound effects are synthesized
+with Web Audio and can be muted from the top bar.
+
 ## 预组牌库
 
 开局设置面板与牌库编辑器都直接列这七副，选完就能打（每副 60 张，同名 ≤4，基本地不限）：
@@ -111,6 +149,38 @@ docs/          rules.md / architecture.md / networking.md / good-first-issues.md
 加一张新牌只需在 `cards.js` 里加一条数据（效果用声明式描述：damage/destroy/exile/
 bounce/tap/counter/draw/gainLife/pump 等），无需改引擎——细节见
 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [docs/architecture.md](docs/architecture.md)。
+
+**EN: Architecture**
+
+Inspired by XMage's layering, the rules engine and UI are completely separate.
+
+```text
+js/engine/       Pure logic: no DOM access, testable independently
+  core.js        Constants, state factories, card draws, and logging
+  rules.js       Costs, combat calculations, keywords, legality checks, state-based actions, and targets
+  stack.js       Casting spells, choosing targets, resolving the stack, and applying effects
+  turn.js        Turn state machine, priority, combat, cleanup, and mulligans
+  deck.js        Deck construction: statistics, validation, autofill, import, and export
+js/data/         Data-driven card definitions and preset decks (cards.js)
+js/ai/           Simple AI opponent (ai.js), using only the engine's public API
+js/ui/           Rendering and routing user interactions, with no rules logic
+  ui.js          Match screen and game setup panel
+  cardview.js    Card rendering shared by the match and deck editor
+  deckstore.js   localStorage wrapper; browser APIs are used only in the UI layer
+  deckeditor.js  Deck editor page
+css/             Styles
+index.html       Game entry point
+deck-editor.html Deck editor entry point
+tests.html       Engine unit test entry point
+tools/run-tests.mjs  Headless runner for the same assertions, used in CI
+docs/            rules.md / architecture.md / networking.md / good-first-issues.md
+.github/         Issue and pull request templates and the tests workflow
+```
+
+To add a card, add a data entry in `cards.js`. Effects use declarative
+operations such as `damage`, `destroy`, `exile`, `bounce`, `tap`, `counter`,
+`draw`, `gainLife`, and `pump`; no engine changes are needed. See
+[CONTRIBUTING.md](CONTRIBUTING.md) and [docs/architecture.md](docs/architecture.md).
 
 ## 在线试玩
 
